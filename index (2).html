@@ -39,7 +39,7 @@ const P=[{id:'p13',n:'Gás P13',p:134,c:105,swap:1},{id:'p13c',n:'Gás P13 compl
 const ST=['Novo pedido','Aguardando atendimento','Aguardando entregador','Em preparação','Saiu para entrega','Entregue','Cancelado'];
 const PAY=['Pix','Dinheiro','Cartão na entrega'];
 const KEY='savio_v1';let D;
-function def(){return{phone:'5547984942485',prods:P.map(x=>({...x})),orders:[],couriers:[{id:1,n:'Entregador 1',tel:'',on:true},{id:2,n:'Entregador 2',tel:'',on:true}],exp:[],stock:Object.fromEntries(P.map(x=>[x.id,{f:20,e:10}])),moves:[],min:{},customers:[],seq:1}}
+function def(){return{phone:'5547984942485',prods:P.map(x=>({...x})),orders:[],couriers:[{id:1,n:'Entregador 1',tel:'',on:true},{id:2,n:'Entregador 2',tel:'',on:true}],exp:[],stock:Object.fromEntries(P.map(x=>[x.id,{f:20,e:10}])),moves:[],min:{},pt:{},cs:[],customers:[],seq:1}}
 D=def();
 let STAFF=false,ME=null,LOC={},MYC=null;
 const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -64,16 +64,16 @@ let sb=null;try{sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){}
 const soft=()=>{const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;render()};
 const mapO=r=>({id:r.id,name:r.name,phone:r.phone,addr:r.addr,pid:r.pid,qty:r.qty,total:+r.total,pay:r.pay,change:+r.troco,status:r.status,courier:r.courier,ts:Date.parse(r.ts),ref:r.ref,notes:r.notes,cid:r.customer_id});
 async function loadPub(){const {data}=await sb.from('kv').select('value').eq('key','catalog').maybeSingle();if(data){D.prods=data.value.prods.map(p=>({...p,c:0}));D.phone=data.value.phone}}
-async function loadAll(){const [o,c,l,k,cu]=await Promise.all([sb.from('orders').select('*').order('id'),sb.from('couriers').select('*').order('id'),sb.from('loc').select('*'),STAFF?sb.from('kv').select('*').eq('key','private').maybeSingle():Promise.resolve({}),STAFF?sb.from('customers').select('*').order('name'):Promise.resolve({})]);
- D.orders=(o.data||[]).map(mapO);D.couriers=(c.data||[]).map(r=>({id:r.id,n:r.n,tel:r.tel,on:r.on_duty,email:r.email}));LOC={};(l.data||[]).forEach(r=>LOC[r.courier_id]=r);D.customers=cu.data||[];
- const pv=k.data&&k.data.value;if(pv){D.stock=pv.stock;D.moves=pv.moves||[];D.exp=pv.exp||[];D.min=pv.min||{};D.prods.forEach(p=>{if(pv.costs&&pv.costs[p.id]!=null)p.c=pv.costs[p.id]})}
+async function loadAll(){const [o,c,l,k,cu,cs]=await Promise.all([sb.from('orders').select('*').order('id'),sb.from('couriers').select('*').order('id'),sb.from('loc').select('*'),STAFF?sb.from('kv').select('*').eq('key','private').maybeSingle():Promise.resolve({}),STAFF?sb.from('customers').select('*').order('name'):Promise.resolve({}),STAFF?sb.from('counter_sales').select('*').order('id'):Promise.resolve({})]);
+ D.orders=(o.data||[]).map(mapO);D.couriers=(c.data||[]).map(r=>({id:r.id,n:r.n,tel:r.tel,on:r.on_duty,email:r.email}));LOC={};(l.data||[]).forEach(r=>LOC[r.courier_id]=r);D.customers=cu.data||[];D.cs=(cs.data||[]).map(x=>({...x,ts:Date.parse(x.ts),price:+x.price,cost:+x.cost}));
+ const pv=k.data&&k.data.value;if(pv){D.stock=pv.stock;D.moves=pv.moves||[];D.exp=pv.exp||[];D.min=pv.min||{};D.pt=pv.pt||{};D.prods.forEach(p=>{if(pv.costs&&pv.costs[p.id]!=null)p.c=pv.costs[p.id]})}
  MYC=ME?(D.couriers.find(x=>String(x.email||'').toLowerCase()===String(ME.email||'').toLowerCase())||null):null}
 function save(){if(!STAFF)return;const prods=D.prods.map(({c,...p})=>p),costs=Object.fromEntries(D.prods.map(p=>[p.id,p.c])),er=r=>{if(r.error)alert('Erro ao salvar: '+r.error.message)};
  sb.from('kv').upsert({key:'catalog',value:{phone:D.phone,prods}}).then(er);
- sb.rpc('save_private',{p:{exp:D.exp,costs,min:D.min||{}}}).then(er)}
+ sb.rpc('save_private',{p:{exp:D.exp,costs,min:D.min||{},pt:D.pt||{}}}).then(er)}
 function out(){sb.auth.signOut().then(()=>location.reload())}
 let rt=0;function sub(){if(rt)return;rt=1;const f=()=>loadAll().then(soft);
- sb.channel('rt').on('postgres_changes',{event:'*',schema:'public',table:'orders'},f).on('postgres_changes',{event:'*',schema:'public',table:'loc'},f).on('postgres_changes',{event:'*',schema:'public',table:'couriers'},f).subscribe()}
+ sb.channel('rt').on('postgres_changes',{event:'*',schema:'public',table:'orders'},f).on('postgres_changes',{event:'*',schema:'public',table:'loc'},f).on('postgres_changes',{event:'*',schema:'public',table:'couriers'},f).on('postgres_changes',{event:'*',schema:'public',table:'counter_sales'},f).subscribe()}
 const loginForm=(t='Área da equipe')=>`<div class="card" style="max-width:380px;margin:30px auto"><h2 style="margin-top:0">${t}</h2><label>E-mail</label><input id="le" type="email"><label>Senha</label><input id="lp" type="password"><button onclick="doLogin()">Entrar</button></div>`;
 async function doLogin(){const {data,error}=await sb.auth.signInWithPassword({email:v('le'),password:v('lp')});if(error){alert('E-mail ou senha incorretos');return}await afterAuth(data.session)}
 async function afterAuth(se){ME=se?se.user:null;STAFF=false;if(!ME){render();return}
@@ -107,7 +107,8 @@ async function init(){if(!sb){document.body.insertAdjacentHTML('afterbegin','<p 
 let view='loja',tab='Painel',auth=false,cour=null;
 const wa=(tel,msg)=>window.open('https://wa.me/'+wn(tel)+'?text='+encodeURIComponent(msg),'_blank');
 function go(x){view=x;location.hash=x;render()}
-addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['loja','admin','entregador'].includes(h)&&h!==view){view=h;render()}});
+const hv=()=>{const h=location.hash.slice(1).toLowerCase();return h==='entregadores'?'entregador':h};
+addEventListener('hashchange',()=>{const h=hv();if(['loja','admin','entregador'].includes(h)&&h!==view){view=h;render()}});
 function render(){
  $('brand').innerHTML=`<img src="${LOGO}" alt="Sávio Gás">Sávio Gás`;
  $('nav').innerHTML=view==='loja'?'':STAFF?'<a class="l s" href="#loja">Ver loja</a>':ME?'<button class="s" onclick="out()">Sair</button>':'';
@@ -126,14 +127,14 @@ function loja(){return`<div class="hero"><div><h1>Gás na sua porta, rápido e s
 /* ---------- LOGIN ---------- */
 function login(){return ME?'<div class="card" style="max-width:380px;margin:30px auto">Esta conta não tem permissão de administrador. <button class="sm s" onclick="sb.auth.signOut().then(()=>location.reload())">Sair</button></div>':loginForm()}
 /* ---------- ADMIN ---------- */
-const TABS=['Painel','Pedidos','Entregadores','Clientes','Marketing','Financeiro','Estoque','Config'];
-function admin(){return`<div class="tabs">${TABS.map(t=>`<button class="${t===tab?'on':''}" onclick="tab='${t}';PF={};CF={};render()">${t}</button>`).join('')}<button class="s" onclick="sb.auth.signOut().then(()=>location.reload())">Sair</button></div>`+({Painel,Pedidos,Entregadores,Clientes,Marketing,Financeiro,Estoque,Config}[tab])()}
+const TABS=['Painel','Pedidos','Portaria','Entregadores','Clientes','Marketing','Financeiro','Estoque','Config'];
+function admin(){return`<div class="tabs">${TABS.map(t=>`<button class="${t===tab?'on':''}" onclick="tab='${t}';PF={};CF={};render()">${t}</button>`).join('')}<button class="s" onclick="sb.auth.signOut().then(()=>location.reload())">Sair</button></div>`+({Painel,Pedidos,Portaria,Entregadores,Clientes,Marketing,Financeiro,Estoque,Config}[tab])()}
 const today=()=>D.orders.filter(o=>day(o.ts)===day(Date.now()));
 const done=l=>l.filter(o=>o.status==='Entregue');
 function Painel(){const t=today(),d=done(t),now=new Date(),mo=done(D.orders).filter(o=>{const x=new Date(o.ts);return x.getMonth()===now.getMonth()&&x.getFullYear()===now.getFullYear()}),top={},st={};
  done(D.orders).forEach(o=>top[o.pid]=(top[o.pid]||0)+o.qty);t.forEach(o=>st[o.status]=(st[o.status]||0)+1);
  const rev=d.reduce((s,o)=>s+o.total,0),low=D.prods.filter(p=>D.stock[p.id].f<=mnOf(p)),pend=D.orders.filter(o=>['Novo pedido','Aguardando atendimento'].includes(o.status)),sem=D.orders.filter(o=>['Aguardando entregador','Em preparação'].includes(o.status)&&!o.courier),live=D.couriers.filter(c=>LOC[c.id]&&(Date.now()-Date.parse(LOC[c.id].ts))<18e4).length;
- const cards=[['Pedidos hoje',t.length],['Pendentes',pend.length],['Em entrega',t.filter(o=>o.status==='Saiu para entrega').length],['Concluídas hoje',d.length],['Faturamento hoje',R(rev)],['Ticket médio hoje',d.length?R(rev/d.length):'—'],['Faturamento do mês',R(mo.reduce((s,o)=>s+o.total,0))],['Entregadores ao vivo',live+' / '+D.couriers.length]];
+ const cards=[['Pedidos hoje',t.length],['Pendentes',pend.length],['Em entrega',t.filter(o=>o.status==='Saiu para entrega').length],['Concluídas hoje',d.length],['Faturamento hoje',R(rev+csR(csToday()))],['Portaria hoje',csToday().reduce((s,x)=>s+x.qty,0)+' un · '+R(csR(csToday()))],['Ticket médio hoje',d.length?R(rev/d.length):'—'],['Faturamento do mês',R(mo.reduce((s,o)=>s+o.total,0)+csR((D.cs||[]).filter(x=>{const y=new Date(x.ts);return y.getMonth()===now.getMonth()&&y.getFullYear()===now.getFullYear()})))],['Entregadores ao vivo',live+' / '+D.couriers.length]];
  return`<div class="grid">${cards.map(([a,b])=>`<div class="card"><div class="mu">${a}</div><div class="k">${b}</div></div>`).join('')}</div>
 <h2>Alertas</h2>${low.map(p=>`<div class="warn">${D.stock[p.id].f<0?'Estoque NEGATIVO':'Estoque baixo'}: ${p.n} (${D.stock[p.id].f} cheios, mínimo ${mnOf(p)})</div>`).join('')}${pend.length?`<div class="warn">${pend.length} pedido(s) aguardando atendimento</div>`:''}${sem.length?`<div class="warn">${sem.length} pedido(s) sem entregador atribuído</div>`:''}${!low.length&&!pend.length&&!sem.length?'<span class="mu">Nenhum alerta.</span>':''}
 <div class="grid"><div><h2>Pedidos de hoje por status</h2><div class="card">${Object.entries(st).map(([k,n])=>`${k}: <b>${n}</b>`).join('<br>')||'<span class="mu">Nenhum pedido hoje.</span>'}</div></div>
@@ -183,13 +184,13 @@ function gen(){const x=prod(v('mp')),o=v('mo'),oc=v('mc'),pr=R(+v('mv')||x.p),s=
  const T=[`🔥${s} ${x.n} por apenas ${pr}!${o?' '+o+'.':''} Peça agora pelo WhatsApp e receba rapidinho. Sávio Gás: confiança na entrega.`,`Acabou o gás? A Sávio Gás leva até você! ${x.n} a ${pr}.${o?' 🎁 '+o+'.':''} Chame no WhatsApp.`,`📣 Post Instagram/Facebook:${s}\n${x.n} | ${pr}\n${o||'Entrega rápida e segura'}\nPeça pelo link da bio. #SavioGas #GasDeCozinha #Entrega`];
  $('out').innerHTML=T.map((t,i)=>`<div class="card" style="margin-top:10px"><pre style="white-space:pre-wrap;font:inherit;margin:0" id="t${i}">${t}</pre><button class="sm s" onclick="navigator.clipboard&&navigator.clipboard.writeText($('t${i}').textContent)">Copiar</button> <button class="sm g" onclick="wa(D.phone,$('t${i}').textContent)">WhatsApp</button></div>`).join('')}
 function Financeiro(){const dn=done(D.orders),inR=(l,d)=>l.filter(o=>Date.now()-o.ts<d*864e5);
- const sum=d=>{const l=inR(dn,d),r=l.reduce((s,o)=>s+o.total,0),c=l.reduce((s,o)=>s+prod(o.pid).c*o.qty,0),e=D.exp.filter(x=>Date.now()-x.ts<d*864e5).reduce((s,x)=>s+x.v,0);return{r,c,e,l:r-c-e,q:l.reduce((s,o)=>s+o.qty,0)}};
- const pay={};dn.forEach(o=>pay[o.pay]=(pay[o.pay]||0)+o.total);
- const b=[...Array(7)].map((_,i)=>{const d=new Date(Date.now()-(6-i)*864e5);return[d.getDate()+'/'+(d.getMonth()+1),dn.filter(o=>day(o.ts)===d.toDateString()).reduce((s,o)=>s+o.total,0)]}),mx=Math.max(1,...b.map(x=>x[1]));
- return`<div class="wrap"><table><tr><th>Período</th><th>Faturamento</th><th>Custo produtos</th><th>Despesas</th><th>Lucro estimado</th><th>Unidades</th></tr>${[['Hoje',1],['7 dias',7],['30 dias',30],['Mês atual',new Date().getDate()]].map(([n,d])=>{const s=sum(d);return`<tr><td>${n}</td><td>${R(s.r)}</td><td>${R(s.c)}</td><td>${R(s.e)}</td><td><b>${R(s.l)}</b></td><td>${s.q}</td></tr>`}).join('')}</table></div>
+ const sum=d=>{const l=inR(dn,d),pc=(D.cs||[]).filter(x=>Date.now()-x.ts<d*864e5),rp=csR(pc),r=l.reduce((s,o)=>s+o.total,0)+rp,c=l.reduce((s,o)=>s+prod(o.pid).c*o.qty,0)+pc.reduce((s,x)=>s+x.cost*x.qty,0),e=D.exp.filter(x=>Date.now()-x.ts<d*864e5).reduce((s,x)=>s+x.v,0);return{r,rp,c,e,l:r-c-e,q:l.reduce((s,o)=>s+o.qty,0)+pc.reduce((s,x)=>s+x.qty,0)}};
+ const pay={};dn.forEach(o=>pay[o.pay]=(pay[o.pay]||0)+o.total);(D.cs||[]).forEach(x=>pay[x.pay]=(pay[x.pay]||0)+x.price*x.qty);
+ const b=[...Array(7)].map((_,i)=>{const d=new Date(Date.now()-(6-i)*864e5);return[d.getDate()+'/'+(d.getMonth()+1),dn.filter(o=>day(o.ts)===d.toDateString()).reduce((s,o)=>s+o.total,0)+csR((D.cs||[]).filter(x=>day(x.ts)===d.toDateString()))]}),mx=Math.max(1,...b.map(x=>x[1]));
+ return`<div class="wrap"><table><tr><th>Período</th><th>Faturamento</th><th>Portaria</th><th>Custo produtos</th><th>Despesas</th><th>Lucro estimado</th><th>Unidades</th></tr>${[['Hoje',1],['7 dias',7],['30 dias',30],['Mês atual',new Date().getDate()]].map(([n,d])=>{const s=sum(d);return`<tr><td>${n}</td><td>${R(s.r)}</td><td>${R(s.rp)}</td><td>${R(s.c)}</td><td>${R(s.e)}</td><td><b>${R(s.l)}</b></td><td>${s.q}</td></tr>`}).join('')}</table></div>
 <p><button class="sm" onclick="csv()">Exportar faturamento (CSV)</button></p><h2>Faturamento — últimos 7 dias</h2><div class="card"><div class="bar" style="margin-bottom:22px">${b.map(([l,x])=>`<div style="height:${x/mx*100}%" title="${R(x)}"><span>${l}</span></div>`).join('')}</div></div>
 <h2>Formas de pagamento</h2><div class="card">${Object.entries(pay).map(([k,x])=>`${k}: <b>${R(x)}</b>`).join('<br>')||'<span class="mu">Sem vendas.</span>'}</div>
-${EXPH()}<p class="mu">Faturamento = vendas entregues. Lucro = faturamento − custo dos produtos (editável em Config) − despesas.</p>`}
+${EXPH()}<p class="mu">Faturamento = entregas concluídas + vendas da portaria. Lucro = faturamento − custo dos produtos (editável em Config) − despesas.</p>`}
 const SK=[['in','Compra de cheios (troca por vazios)'],['in_new','Compra de cheios (sem troca)'],['ret','Devolução de cliente (cheio volta)'],['loss','Perda / vazamento / quebra'],['emp_in','Vazios recebidos'],['emp_out','Vazios enviados ao fornecedor']];
 async function movS(){const r=await sb.rpc('stock_move',{p_pid:v('sp'),p_kind:v('st'),p_qty:Math.floor(+v('sq')),p_note:cl(v('sn'))||null});if(r.error){alert(r.error.message);return}await loadAll();render()}
 async function setS(){for(const p of D.prods){const f=Math.floor(+v('cf_'+p.id)),e=Math.floor(+v('ce_'+p.id));if(f!==D.stock[p.id].f||e!==D.stock[p.id].e){const r=await sb.rpc('stock_set',{p_pid:p.id,p_f:f,p_e:e,p_note:cl(v('cn2'))||null});if(r.error){alert(r.error.message);return}}}await loadAll();render()}
@@ -205,6 +206,29 @@ function EXPH(){const m={};D.exp.forEach(x=>{const k=x.c||'Outros';m[k]=(m[k]||0
  return`<h2>Despesas</h2><div class="card"><div class="grid"><div><label>Descrição</label><input id="ed"></div><div><label>Categoria</label><select id="ec">${EC.map(c=>`<option>${c}</option>`).join('')}</select></div><div><label>Valor</label><input id="ev" type="number" step="0.01"></div></div><button onclick="addE()">Registrar despesa</button>${Object.keys(m).length?'<p class="mu">Total por categoria: '+Object.entries(m).map(([k,x])=>E(k)+' '+R(x)).join(' · ')+'</p>':''}<table>${[...D.exp].reverse().slice(0,15).map(x=>`<tr><td>${fd(x.ts)}</td><td>${E(x.d)}<br><span class="mu">${E(x.c||'Outros')}</span></td><td>${R(x.v)}</td><td><button class="sm s" onclick="delE(${x.ts})">Excluir</button></td></tr>`).join('')}</table></div>`}
 function addE(){if(!cl(v('ed'))||!(+v('ev')>0)){alert('Informe descrição e valor');return}D.exp.push({ts:Date.now(),d:cl(v('ed')),c:v('ec'),v:+v('ev')});save();render()}
 function delE(ts){if(!confirm('Excluir esta despesa?'))return;D.exp=D.exp.filter(x=>x.ts!==ts);save();render()}
+const PI=[['p13','Gás P13'],['p13c','Gás P13 completo'],['p20','Gás P20'],['p45','Gás P45'],['a10','Água 10 L'],['a20','Água 20 L'],['ou','Outros']];
+const PAYP=['Dinheiro','Pix','Cartão'];
+const piName=id=>(PI.find(x=>x[0]===id)||[0,id])[1];
+const piPrice=id=>prod(id)?prod(id).p:(((D.pt||{})[id])||{}).p||0;
+const piCost=id=>prod(id)?prod(id).c:(((D.pt||{})[id])||{}).c||0;
+const csR=l=>l.reduce((s,x)=>s+x.price*x.qty,0);
+const td=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let PD=td();
+const csToday=()=>(D.cs||[]).filter(x=>day(x.ts)===day(Date.now()));
+async function addP(){const pid=v('pi'),q=Math.floor(+v('pq')),pr=+v('pp'),d=v('pd')||td();
+ if(!(q>=1)||!(pr>0)){alert('Informe a quantidade e o preço');return}
+ const ts=d===td()?new Date():new Date(d+'T12:00:00');
+ const r=await sb.from('counter_sales').insert({pid,qty:q,price:pr,cost:piCost(pid),pay:v('py'),note:cl(v('pn'))||null,ts:ts.toISOString()});
+ if(r.error){alert('Erro ao registrar: '+r.error.message);return}PD=d;await loadAll();render()}
+async function delP(id){if(!confirm('Excluir este lançamento? Se for gás, o estoque é devolvido.'))return;const r=await sb.from('counter_sales').delete().eq('id',id);if(r.error){alert(r.error.message);return}await loadAll();render()}
+function savePt(){D.pt=D.pt||{};['p20','a10','a20','ou'].forEach(id=>{D.pt[id]={p:+v('ptp_'+id)||0,c:+v('ptc_'+id)||0}});save();alert('Salvo');render()}
+function Portaria(){const sel=day(new Date(PD+'T12:00:00')),L=(D.cs||[]).filter(x=>day(x.ts)===sel).sort((a,b)=>b.id-a.id),dt=new Date(PD+'T12:00:00'),
+ mo=(D.cs||[]).filter(x=>{const y=new Date(x.ts);return y.getMonth()===dt.getMonth()&&y.getFullYear()===dt.getFullYear()});
+ const sm=PI.map(([id,n])=>{const l=L.filter(x=>x.pid===id);return{n,q:l.reduce((s,x)=>s+x.qty,0),r:csR(l)}});
+ return`<div class="card"><h3 style="margin-top:0">Registrar venda da portaria</h3><div class="grid"><div><label>Item</label><select id="pi" onchange="$('pp').value=piPrice(this.value)">${PI.map(([id,n])=>`<option value="${id}">${n}</option>`).join('')}</select><label>Quantidade</label><input id="pq" type="number" min="1" value="1"></div><div><label>Preço unitário (R$)</label><input id="pp" type="number" step="0.01" value="${piPrice('p13')}"><label>Pagamento</label><select id="py">${PAYP.map(x=>`<option>${x}</option>`).join('')}</select></div><div><label>Data</label><input id="pd" type="date" value="${PD}" max="${td()}"><label>Observação (opcional)</label><input id="pn" placeholder="Ex.: nome do cliente"></div></div><button onclick="addP()">Registrar</button><p class="mu">Gás P13, P13 completo e P45 baixam o estoque automaticamente. P20, água e outros só entram no financeiro.</p></div>
+<h2>Resumo do dia</h2><div class="card" style="margin-bottom:10px"><label>Ver outro dia</label><input type="date" value="${PD}" max="${td()}" onchange="PD=this.value||td();render()"></div><div class="wrap"><table><tr><th>Item</th><th>Quantidade</th><th>Total</th></tr>${sm.map(x=>`<tr><td>${x.n}</td><td>${x.q}</td><td>${R(x.r)}</td></tr>`).join('')}<tr><td><b>Total do dia</b></td><td><b>${L.reduce((s,x)=>s+x.qty,0)}</b></td><td><b>${R(csR(L))}</b></td></tr></table></div><p class="mu">Total do mês na portaria: <b>${mo.reduce((s,x)=>s+x.qty,0)}</b> un · <b>${R(csR(mo))}</b></p>
+<h2>Lançamentos do dia</h2><div class="wrap"><table>${L.map(x=>`<tr><td>${fd(x.ts)}</td><td>${x.qty}x ${piName(x.pid)}${x.note?'<br><span class="mu">'+E(x.note)+'</span>':''}</td><td>${R(x.price*x.qty)}<br><span class="mu">${x.pay}</span></td><td><button class="sm s" onclick="delP(${x.id})">Excluir</button></td></tr>`).join('')||'<tr><td class="mu">Nenhuma venda lançada neste dia.</td></tr>'}</table></div>
+<details class="card" style="margin-top:12px"><summary><b>Preços e custos da portaria</b> <span class="mu">(P20, água e outros)</span></summary><div class="wrap"><table><tr><th>Item</th><th>Preço</th><th>Custo (opcional)</th></tr>${['p20','a10','a20','ou'].map(id=>`<tr><td>${piName(id)}</td><td><input id="ptp_${id}" type="number" step="0.01" value="${piPrice(id)}" style="margin:0"></td><td><input id="ptc_${id}" type="number" step="0.01" value="${piCost(id)}" style="margin:0"></td></tr>`).join('')}</table></div><p class="mu">Os preços e custos de P13, P13 completo e P45 vêm da aba Config. O custo entra no cálculo do lucro.</p><button onclick="savePt()">Salvar</button></details>`}
 function Config(){return`<div class="card"><label>WhatsApp da empresa (com DDI)</label><input id="cw" value="${D.phone}"><h3>Preços e custos</h3>${D.prods.map(p=>`<b>${p.n}</b><div class="grid"><div><label>Preço</label><input id="pp_${p.id}" type="number" value="${p.p}"></div><div><label>Custo</label><input id="pc_${p.id}" type="number" value="${p.c}"></div></div>`).join('')}<button onclick="cfg()">Salvar</button></div>`}
 function cfg(){D.phone=v('cw');D.prods.forEach(p=>{p.p=+v('pp_'+p.id)||p.p;p.c=+v('pc_'+p.id)||p.c});save();alert('Salvo');render()}
 /* ---------- ENTREGADOR ---------- */
@@ -213,5 +237,5 @@ function entreg(){if(!ME)return loginForm('Área do entregador');
  const c=MYC,mine=D.orders.filter(o=>o.courier==c.id),L=mine.filter(o=>!['Entregue','Cancelado'].includes(o.status)),dn=mine.filter(o=>o.status==='Entregue'&&day(o.ts)===day(Date.now())).length,on=gpsId!==null;
  return`<h2 style="margin-top:0">Olá, ${E(c.n)}</h2><div class="grid"><div class="card"><div class="mu">Entregas ativas</div><div class="k">${L.length}</div></div><div class="card"><div class="mu">Entregues hoje</div><div class="k">${dn}</div></div><div class="card"><b>Minha localização</b><div class="mu">${on?'compartilhando com a empresa':'desligada'}</div><button class="sm ${on?'s':'g'}" onclick="gps(${c.id})">${on?'Parar':'Compartilhar localização'}</button></div></div>
 <h2>Minhas entregas</h2>${L.map(o=>`<div class="card" style="margin-bottom:10px"><b>#${o.id} — ${o.qty}x ${prod(o.pid).n}</b> <span class="badge">${o.status}</span><p>${E(o.name)} · <a href="tel:${dg(o.phone)}">${E(o.phone)}</a><br>${E(o.addr)}${o.ref?'<br>Ref.: '+E(o.ref):''}${o.notes?'<br>Obs.: '+E(o.notes):''}<br><b>${R(o.total)}</b> · ${o.pay}${o.change>o.total?'<br>Levar troco de <b>'+R(o.change-o.total)+'</b>':''}</p><a class="btn sm s" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.addr)}">Abrir no mapa</a> ${o.status!=='Saiu para entrega'?`<button class="sm" onclick="setSt(${o.id},'Saiu para entrega')">Saí para entrega</button>`:`<button class="sm g" onclick="if(confirm('Confirmar a entrega do pedido #${o.id}?'))setSt(${o.id},'Entregue')">Marcar como entregue</button>`}</div>`).join('')||'<div class="card mu">Nenhuma entrega atribuída no momento.</div>'}`}
-view=['loja','admin','entregador'].includes(location.hash.slice(1))?location.hash.slice(1):'loja';render();init();
+view=['loja','admin','entregador'].includes(hv())?hv():'loja';render();init();
 </script></body></html>
