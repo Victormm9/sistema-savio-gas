@@ -5,6 +5,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>window.L||document.write('<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>')</script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--tx:#12203a;--mu:#5d6b85;--pr:#0046b8;--ac:#0087c8;--bd:#dde3ef;--ok:#18a058;--er:#b45309;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0c1424;--card:#15203a;--tx:#e8eefb;--mu:#9aa9c7;--pr:#5b8cff;--ac:#1a8fd6;--bd:#263556}}
@@ -149,15 +150,25 @@ function setCo(id,c){const o=D.orders.find(x=>x.id===id);o.courier=c?+c:null;if(
 function setSt(id,s){const o=D.orders.find(x=>x.id===id);if(o.status===s)return;o.status=s;putOrder(o);render()}
 function mv(pid,f,why,e){const s=D.stock[pid];s.f+=f;s.e+=e||0;D.moves.push({ts:Date.now(),pid,f,e:e||0,why})}
 function drawMap(){const el=$('map');if(!el||!window.L)return;if(MAP){MAP.remove();MAP=null}
+ try{
  MAP=L.map(el).setView(MV?MV.c:[-26.4857,-49.0666],MV?MV.z:12);
- L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(MAP);
+ const T=[['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'© OpenStreetMap · © CARTO'}],['https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}]];
+ let ti=0,errs=0;
+ const addT=()=>{const t=L.tileLayer(T[ti][0],T[ti][1]).addTo(MAP);t.on('tileerror',()=>{if(++errs>=4&&ti<T.length-1){errs=0;MAP.removeLayer(t);ti++;addT()}})};
+ addT();
+ const st=m=>{const e=$('mapst');if(e)e.textContent=m};
+ setTimeout(()=>{const pn=el.querySelector('.leaflet-pane');if(pn&&getComputedStyle(pn).position!=='absolute')st('⚠️ O estilo do mapa (leaflet.css) não carregou. Verifique se cdn.jsdelivr.net está bloqueado.')},500);
+ MAP.eachLayer(l=>{if(l.on&&l.getTileUrl){l.on('tileload',()=>st(''))}});
+ setTimeout(()=>{if(!el.querySelector('.leaflet-tile-loaded')&&!(($('mapst')||{}).textContent))st('⚠️ Não foi possível baixar as imagens do mapa (ruas). Verifique a internet ou bloqueio de tile.openstreetmap.org / basemaps.cartocdn.com.')},6000);
  const pts=[];D.couriers.forEach(c=>{const l=LOC[c.id];if(!l||l.lat==null)return;const m=(Date.now()-Date.parse(l.ts))/6e4,live=m<3,ll=[+l.lat,+l.lng];pts.push(ll);
   L.circleMarker(ll,{radius:10,color:'#fff',weight:3,fillColor:live?'#18a058':'#7a8599',fillOpacity:1}).addTo(MAP).bindTooltip(E(c.n)+(live?' · ao vivo':' · há '+Math.round(m)+' min'),{permanent:true,direction:'top',offset:[0,-8]})});
  if(!MV&&pts.length)MAP.fitBounds(pts,{padding:[50,50],maxZoom:16});
- MAP.on('moveend',()=>{const c=MAP.getCenter();MV={c:[c.lat,c.lng],z:MAP.getZoom()}})}
+ MAP.on('moveend',()=>{const c=MAP.getCenter();MV={c:[c.lat,c.lng],z:MAP.getZoom()}});
+ setTimeout(()=>{if(MAP)MAP.invalidateSize()},250);
+ }catch(e){el.innerHTML='<p class="warn">Erro ao desenhar o mapa: '+E(String(e.message||e))+'</p>'}}
 function Entregadores(){const any=D.couriers.some(c=>LOC[c.id]);
  return`<div class="card"><div class="grid"><div><label>Nome</label><input id="cn"><label>Telefone</label><input id="ct"></div><div><label>E-mail de acesso do entregador</label><input id="ce" type="email"><p class="mu">Crie o mesmo e-mail em Authentication → Users no Supabase.</p></div></div><button onclick="addC()">Adicionar entregador</button></div>
-<h2>Mapa dos entregadores</h2><div class="card"><div id="map" style="height:380px;border-radius:12px;z-index:0"></div>${window.L?'':'<p class="mu">Mapa indisponível (sem conexão).</p>'}${any?'':'<p class="mu">Nenhum entregador compartilhando localização ainda. Eles ativam em #entregador → “Compartilhar localização”.</p>'}<p class="mu">Verde = ao vivo (últimos 3 min). Cinza = última posição conhecida.</p></div>
+<h2>Mapa dos entregadores</h2><div class="card"><div id="map" style="height:380px;border-radius:12px;z-index:0"></div><p id="mapst" class="mu">${window.L?'':'⚠️ A biblioteca do mapa (Leaflet) não carregou. Verifique a internet, bloqueador de anúncios ou firewall que bloqueie cdn.jsdelivr.net e unpkg.com.'}</p>${any?'':'<p class="mu">Nenhum entregador compartilhando localização ainda. Eles ativam em #entregador → “Compartilhar localização”.</p>'}<p class="mu">Verde = ao vivo (últimos 3 min). Cinza = última posição conhecida.</p></div>
 <h2>Equipe</h2><div class="grid">${D.couriers.map(c=>{const mine=D.orders.filter(o=>o.courier==c.id);return`<div class="card"><b>${E(c.n)}</b><div class="mu">${E(c.tel||'sem telefone')}<br>${E(c.email||'')}</div>${locLine(c)}<p>${mine.filter(o=>!['Entregue','Cancelado'].includes(o.status)).length} ativa(s) · ${mine.filter(o=>o.status==='Entregue'&&day(o.ts)===day(Date.now())).length} entregue(s) hoje</p><button class="sm ${c.on?'g':'s'}" onclick="tg(${c.id})">${c.on?'Disponível':'Indisponível'}</button> ${dg(c.tel)?`<a class="btn sm s" href="tel:${dg(c.tel)}">Ligar</a> `:''}<button class="sm r" onclick="delC(${c.id})">Remover</button></div>`}).join('')||'<span class="mu">Nenhum entregador cadastrado.</span>'}</div>`}
 async function tg(id){const c=D.couriers.find(x=>x.id===id);await sb.from('couriers').update({on_duty:!c.on}).eq('id',id);await loadAll();render()}
 function custs(){const m={};(D.customers||[]).forEach(c=>{m[dg(c.phone)||'id'+c.id]={...c,reg:1,os:[]}});
