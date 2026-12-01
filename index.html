@@ -152,14 +152,14 @@ function mv(pid,f,why,e){const s=D.stock[pid];s.f+=f;s.e+=e||0;D.moves.push({ts:
 function drawMap(){const el=$('map');if(!el||!window.L)return;if(MAP){MAP.remove();MAP=null}
  try{
  MAP=L.map(el).setView(MV?MV.c:[-26.4857,-49.0666],MV?MV.z:12);
- const T=[['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'© OpenStreetMap · © CARTO'}],['https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}]];
+ const T=[['https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}],['https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:19,attribution:'© OpenStreetMap France'}]];
  let ti=0,errs=0;
  const addT=()=>{const t=L.tileLayer(T[ti][0],T[ti][1]).addTo(MAP);t.on('tileerror',()=>{if(++errs>=4&&ti<T.length-1){errs=0;MAP.removeLayer(t);ti++;addT()}})};
  addT();
  const st=m=>{const e=$('mapst');if(e)e.textContent=m};
  setTimeout(()=>{const pn=el.querySelector('.leaflet-pane');if(pn&&getComputedStyle(pn).position!=='absolute')st('⚠️ O estilo do mapa (leaflet.css) não carregou. Verifique se cdn.jsdelivr.net está bloqueado.')},500);
  MAP.eachLayer(l=>{if(l.on&&l.getTileUrl){l.on('tileload',()=>st(''))}});
- setTimeout(()=>{if(!el.querySelector('.leaflet-tile-loaded')&&!(($('mapst')||{}).textContent))st('⚠️ Não foi possível baixar as imagens do mapa (ruas). Verifique a internet ou bloqueio de tile.openstreetmap.org / basemaps.cartocdn.com.')},6000);
+ setTimeout(()=>{if(!el.querySelector('.leaflet-tile-loaded')&&!(($('mapst')||{}).textContent))st('⚠️ Não foi possível baixar as imagens do mapa (ruas). Verifique a internet ou bloqueio de tile.openstreetmap.org / tile.openstreetmap.org.')},6000);
  const pts=[];D.couriers.forEach(c=>{const l=LOC[c.id];if(!l||l.lat==null)return;const m=(Date.now()-Date.parse(l.ts))/6e4,live=m<3,ll=[+l.lat,+l.lng];pts.push(ll);
   L.circleMarker(ll,{radius:10,color:'#fff',weight:3,fillColor:live?'#18a058':'#7a8599',fillOpacity:1}).addTo(MAP).bindTooltip(E(c.n)+(live?' · ao vivo':' · há '+Math.round(m)+' min'),{permanent:true,direction:'top',offset:[0,-8]})});
  if(!MV&&pts.length)MAP.fitBounds(pts,{padding:[50,50],maxZoom:16});
