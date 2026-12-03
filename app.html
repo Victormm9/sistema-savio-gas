@@ -22,7 +22,9 @@ header{background:var(--pr);color:#fff;padding:12px 16px;display:flex;align-item
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:.3px}.brand img{height:42px;width:42px;object-fit:contain;background:#fff;border-radius:50%;padding:3px}header nav{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
 a.l,button,.btn{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:9px 14px;background:var(--ac);color:#fff;font-weight:600;text-decoration:none;display:inline-block}
 button.s,.s{background:transparent;color:inherit;border:1px solid var(--bd)}header .s{color:#fff;border-color:#ffffff66}
-button.g{background:var(--ok)}button.r{background:var(--er)}button.sm{padding:5px 9px;font-size:13px}
+button.g{background:var(--ok)}
+.toast{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:8px;right:8px;z-index:9999;background:var(--pr);color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px #0006;font-weight:700;cursor:pointer}
+.ov{position:fixed;inset:0;background:#0008;z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px}button.r{background:var(--er)}button.sm{padding:5px 9px;font-size:13px}
 main{max-width:1000px;margin:0 auto;padding:16px}
 .hero{background:linear-gradient(135deg,var(--pr),#1f7aff);color:#fff;border-radius:22px;padding:28px 24px;margin-bottom:18px;display:grid;grid-template-columns:1.25fr 1fr;gap:20px;align-items:center;box-shadow:0 10px 30px #0046b833}.lg{background:#fff;border-radius:20px;padding:14px;text-align:center}.lg img{max-width:100%;max-height:300px}.cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.btn.w{background:#25d366}.btn.o{background:#fff;color:var(--pr)}.pc{text-align:center;position:relative;transition:transform .15s}.pc:hover{transform:translateY(-3px)}.pc svg{color:var(--pr);margin:4px auto 8px;display:block}.tag{position:absolute;top:10px;right:10px;background:var(--ac);color:#fff;font-size:11px;font-weight:700;padding:2px 9px;border-radius:20px}.ft{margin-top:26px;padding:18px;border-radius:16px;background:var(--pr);color:#fff;display:flex;gap:18px;flex-wrap:wrap;justify-content:space-between}.ft b{font-size:18px}@media(max-width:640px){.hero{grid-template-columns:1fr}.hero h1{font-size:27px}.lg{order:-1}}
 .hero h1{margin:0 0 10px;font-size:34px;line-height:1.1;font-weight:900}.hero p{max-width:520px;opacity:.92}
@@ -80,16 +82,16 @@ function save(){if(!STAFF)return;const prods=D.prods.map(({c,...p})=>p),costs=Ob
  sb.from('kv').upsert({key:'catalog',value:{phone:D.phone,prods}}).then(er);
  sb.rpc('save_private',{p:{exp:D.exp,costs,min:D.min||{},pt:D.pt||{}}}).then(er)}
 function out(){sb.auth.signOut().then(()=>location.reload())}
-let rt=0;function sub(){if(rt)return;rt=1;const f=()=>loadAll().then(soft);
+let rt=0;function sub(){if(rt)return;rt=1;const f=()=>loadAll().then(()=>{checkNew();soft()});setInterval(()=>{if(ME&&sb)f()},30000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ME&&sb)f()});
  sb.channel('rt').on('postgres_changes',{event:'*',schema:'public',table:'orders'},f).on('postgres_changes',{event:'*',schema:'public',table:'loc'},f).on('postgres_changes',{event:'*',schema:'public',table:'couriers'},f).on('postgres_changes',{event:'*',schema:'public',table:'counter_sales'},f).subscribe()}
 const loginForm=(t='Área da equipe')=>`<div class="card" style="max-width:380px;margin:30px auto"><h2 style="margin-top:0">${t}</h2><label>E-mail</label><input id="le" type="email"><label>Senha</label><input id="lp" type="password"><button onclick="doLogin()">Entrar</button></div>`;
 async function doLogin(){const {data,error}=await sb.auth.signInWithPassword({email:v('le'),password:v('lp')});if(error){alert('E-mail ou senha incorretos');return}await afterAuth(data.session)}
 async function afterAuth(se){ready=true;ME=se?se.user:null;STAFF=false;if(!ME){render();return}
- STAFF=(await sb.rpc('is_admin')).data===true;await loadAll();sub();render()}
+ STAFF=(await sb.rpc('is_admin')).data===true;await loadAll();checkNew();sub();render()}
 async function addC(){if(!v('cn')||!v('ce')||D.couriers.length>=5){alert('Informe nome e e-mail (máximo 5 entregadores)');return}
  await sb.from('couriers').insert({n:v('cn'),tel:v('ct'),email:v('ce').toLowerCase()});await loadAll();render()}
 async function delC(id){if(!confirm('Remover entregador?'))return;await sb.from('couriers').delete().eq('id',id);await loadAll();render()}
-async function pedir(st){const n=cl(v('fn')),t=cl(v('ft')),a=cl(v('fa')),r=cl(v('fr')),q=+v('fq'),pay=v('fy'),ch=pay==='Dinheiro'?(+v('fc')||0):0;
+async function pedir(st){if(st)OWN=Date.now();const n=cl(v('fn')),t=cl(v('ft')),a=cl(v('fa')),r=cl(v('fr')),q=+v('fq'),pay=v('fy'),ch=pay==='Dinheiro'?(+v('fc')||0):0;
  const warn=m=>{$('msg').innerHTML='<div class="warn">'+m+'</div>'};
  if(n.length<2||dg(t).length<10||a.length<6||q<1||q>20){warn('Preencha nome, telefone válido, endereço e quantidade (1 a 20).');return}
  if(!sb){warn('Sistema não configurado.');return}
@@ -101,14 +103,29 @@ async function pedir(st){const n=cl(v('fn')),t=cl(v('ft')),a=cl(v('fa')),r=cl(v(
  if(error){if(w)w.close();warn('Não foi possível registrar o pedido. Tente de novo ou chame no WhatsApp.');return}
  if(w)w.location='https://wa.me/'+D.phone.replace(/\D/g,'')+'?text='+encodeURIComponent(`*Pedido #${id}*\nCliente: ${n}\nTel: ${t}\nEndereço: ${a}${r?'\nReferência: '+r:''}\n${q}x ${x.n}\nTotal: ${R(tot)}\nPagamento: ${pay}${ch?' (troco para '+R(ch)+')':''}`);
  if(st){PF={};await loadAll();render()}else $('msg').innerHTML=`<div class="warn" style="background:#e3f7ec;color:#0b5a2e">Pedido #${id} registrado! Total ${R(tot)}. Se o WhatsApp não abriu, chame (47) 98494-2485.</div>`}
-async function putOrder(o){if(!sb)return;const r=await sb.from('orders').update({status:o.status,courier:o.courier}).eq('id',o.id);if(r.error)alert('Não foi possível atualizar o pedido: '+r.error.message);await loadAll();render()}
+async function putOrder(o,withPay){if(!sb)return;const body={status:o.status,courier:o.courier};if(withPay)body.pay=o.pay;
+ let r=await sb.from('orders').update(body).eq('id',o.id);
+ if(r.error&&withPay){r=await sb.from('orders').update({status:o.status,courier:o.courier}).eq('id',o.id);if(!r.error)alert('Entrega confirmada, mas não consegui salvar a forma de pagamento (permissão do banco). Avise o administrador.')}
+ if(r.error)alert('Não foi possível atualizar o pedido: '+r.error.message);await loadAll();render()}
 const locLine=c=>{const l=LOC[c.id];if(!l)return'<div class="mu">Localização: não compartilhada</div>';const m=Math.round((Date.now()-Date.parse(l.ts))/6e4);return`<div class="mu">${m<3?'🟢 ao vivo':'há '+m+' min'} · <a href="https://www.google.com/maps?q=${+l.lat},${+l.lng}" target="_blank" rel="noopener">ver no mapa</a></div>`};
-let gpsId=null,lastW=0,WL=null;
+let gpsId=null,lastW=0,WL=null,BG=null,BGID=null;
+const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
 async function wl(on){try{if(on&&'wakeLock' in navigator){WL=await navigator.wakeLock.request('screen')}else if(WL){await WL.release();WL=null}}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&gpsId!==null)wl(true)});
-function gps(cid){if(gpsId!==null){navigator.geolocation.clearWatch(gpsId);gpsId=null;wl(false);render();return}
- if(!ME||!navigator.geolocation){alert('Entre com sua conta e permita a localização.');return}
- gpsId=navigator.geolocation.watchPosition(p=>{if(Date.now()-lastW<15000)return;lastW=Date.now();sb.from('loc').upsert({courier_id:cid,lat:p.coords.latitude,lng:p.coords.longitude,ts:new Date().toISOString()}).then(()=>{})},()=>{alert('Não foi possível obter a localização.');gpsId=null;render()},{enableHighAccuracy:true});wl(true);render()}
+document.addEventListener('visibilitychange',()=>{if(!NATIVE&&document.visibilityState==='visible'&&gpsId!==null)wl(true)});
+async function sendLoc(cid,lat,lng){if(Date.now()-lastW<15000)return;lastW=Date.now();
+ const row={courier_id:cid,lat:lat,lng:lng,ts:new Date().toISOString()};
+ try{let r=await sb.from('loc').upsert(row);if(r.error){await sb.auth.refreshSession();await sb.from('loc').upsert(row)}}catch(e){}}
+function gps(cid){
+ if(gpsId!==null){if(NATIVE){if(BG&&BGID)BG.removeWatcher({id:BGID});BGID=null}else{navigator.geolocation.clearWatch(gpsId);wl(false)}gpsId=null;render();return}
+ if(!ME){alert('Entre com sua conta primeiro.');return}
+ if(NATIVE){
+  BG=BG||Capacitor.registerPlugin('BackgroundGeolocation');gpsId='nativo';
+  BG.addWatcher({backgroundTitle:'Sávio Gás',backgroundMessage:'Compartilhando sua localização com a central.',requestPermissions:true,stale:false,distanceFilter:15},(l,e)=>{
+   if(e){if(e.code==='NOT_AUTHORIZED'&&confirm('Para enviar a localização com a tela bloqueada, permita a localização "O tempo todo" nas configurações do app. Abrir agora?'))BG.openSettings();gpsId=null;BGID=null;render();return}
+   if(l)sendLoc(cid,l.latitude,l.longitude)}).then(id=>{BGID=id});
+  render();return}
+ if(!navigator.geolocation){alert('Este aparelho não permite localização.');return}
+ gpsId=navigator.geolocation.watchPosition(p=>{sendLoc(cid,p.coords.latitude,p.coords.longitude)},()=>{alert('Não foi possível obter a localização.');gpsId=null;render()},{enableHighAccuracy:true});wl(true);render()}
 function csv(){const f=c=>'"'+String(c).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
  const rows=[['Pedido','Data','Cliente','Produto','Qtd','Total','Pagamento','Status']].concat(D.orders.map(o=>[o.id,fd(o.ts),o.name,prod(o.pid).n,o.qty,o.total.toFixed(2).replace('.',','),o.pay,o.status]));
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(f).join(';')).join('\n')],{type:'text/csv'}));a.download='faturamento-savio-gas.csv';a.click()}
@@ -153,7 +170,7 @@ function waO(id){const o=D.orders.find(x=>x.id===id),m={'Saiu para entrega':'sai
 function Pedidos(){const q=OF.q.toLowerCase(),L=[...D.orders].reverse().filter(o=>(!OF.s||o.status===OF.s)&&(!q||(o.name+' '+o.phone+' '+o.addr+' '+o.id).toLowerCase().includes(q)));
  return`<details ${PF.id||PF.n?'open':''} class="card" style="margin-bottom:12px"><summary><b>+ Novo pedido (telefone / balcão)</b></summary>${FORM(1)}</details>
 <div class="card" style="margin-bottom:12px"><div class="grid"><div><label>Status</label><select onchange="OF.s=this.value;render()"><option value="">Todos</option>${ST.map(s=>`<option ${s===OF.s?'selected':''}>${s}</option>`).join('')}</select></div><div><label>Buscar (nome, telefone, endereço, nº)</label><input value="${E(OF.q)}" onchange="OF.q=this.value.trim();render()"></div></div><span class="mu">${L.length} pedido(s)</span></div>
-<div class="wrap"><table><tr><th>#</th><th>Cliente</th><th>Pedido</th><th>Pagamento</th><th>Status</th><th>Entregador</th></tr>${L.map(o=>`<tr><td>${o.id}<br><span class="mu">${fd(o.ts)}</span></td><td>${E(o.name)}<br><span class="mu"><a href="tel:${dg(o.phone)}">${E(o.phone)}</a><br>${E(o.addr)}${o.ref?'<br>Ref.: '+E(o.ref):''}${o.notes?'<br>Obs.: '+E(o.notes):''}</span><br><button class="sm g" onclick="waO(${o.id})">WhatsApp</button></td><td>${o.qty}x ${prod(o.pid).n}<br><b>${R(o.total)}</b></td><td>${o.pay}${o.change?'<br>troco p/ '+R(o.change)+'<br><span class="mu">levar '+R(o.change-o.total)+'</span>':''}</td><td><select onchange="setSt(${o.id},this.value)">${ST.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></td><td><select onchange="setCo(${o.id},this.value)"><option value="">—</option>${D.couriers.map(c=>`<option value="${c.id}" ${o.courier==c.id?'selected':''}>${E(c.n)}</option>`).join('')}</select></td></tr>`).join('')||'<tr><td colspan=6 class="mu">Nenhum pedido encontrado.</td></tr>'}</table></div>`}
+<div class="wrap"><table><tr><th>#</th><th>Cliente</th><th>Pedido</th><th>Pagamento</th><th>Status</th><th>Entregador</th></tr>${L.map(o=>`<tr><td>${o.id}<br><span class="mu">${fd(o.ts)}</span></td><td>${E(o.name)}<br><span class="mu"><a href="tel:${dg(o.phone)}">${E(o.phone)}</a><br>${E(o.addr)}${o.ref?'<br>Ref.: '+E(o.ref):''}${o.notes?'<br>Obs.: '+E(o.notes):''}</span><br><button class="sm g" onclick="waO(${o.id})">WhatsApp</button></td><td>${o.qty}x ${prod(o.pid).n}<br><b>${R(o.total)}</b></td><td>${o.pay}${o.change?'<br>troco p/ '+R(o.change)+'<br><span class="mu">levar '+R(o.change-o.total)+'</span>':''}</td><td><select onchange="setSt(${o.id},this.value)">${ST.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></td><td><select onchange="setCo(${o.id},this.value)"><option value="">—</option>${D.couriers.map(c=>`<option value="${c.id}" ${o.courier==c.id?'selected':''}>${E(c.n)}</option>`).join('')}</select>${nearest(o)}</td></tr>`).join('')||'<tr><td colspan=6 class="mu">Nenhum pedido encontrado.</td></tr>'}</table></div>`}
 function setCo(id,c){const o=D.orders.find(x=>x.id===id);o.courier=c?+c:null;if(c&&['Novo pedido','Aguardando atendimento','Aguardando entregador'].includes(o.status))o.status='Em preparação';putOrder(o);render()}
 function setSt(id,s){const o=D.orders.find(x=>x.id===id);if(o.status===s)return;o.status=s;putOrder(o);render()}
 function mv(pid,f,why,e){const s=D.stock[pid];s.f+=f;s.e+=e||0;D.moves.push({ts:Date.now(),pid,f,e:e||0,why})}
@@ -177,7 +194,7 @@ function drawMap(){const el=$('map');if(!el||!window.L)return;if(MAP){MAP.remove
 function Entregadores(){const any=D.couriers.some(c=>LOC[c.id]);
  return`<div class="card"><div class="grid"><div><label>Nome</label><input id="cn"><label>Telefone</label><input id="ct"></div><div><label>E-mail de acesso do entregador</label><input id="ce" type="email"><p class="mu">Crie o mesmo e-mail em Authentication → Users no Supabase.</p></div></div><button onclick="addC()">Adicionar entregador</button></div>
 <h2>Mapa dos entregadores</h2><div class="card"><div id="map" style="height:380px;border-radius:12px;z-index:0"></div><p id="mapst" class="mu">${window.L?'':'⚠️ A biblioteca do mapa (Leaflet) não carregou. Verifique a internet, bloqueador de anúncios ou firewall que bloqueie cdn.jsdelivr.net e unpkg.com.'}</p>${any?'':'<p class="mu">Nenhum entregador compartilhando localização ainda. Eles ativam em #entregador → “Compartilhar localização”.</p>'}<p class="mu">Verde = ao vivo (últimos 3 min). Cinza = última posição conhecida.</p></div>
-<h2>Equipe</h2><div class="grid">${D.couriers.map(c=>{const mine=D.orders.filter(o=>o.courier==c.id);return`<div class="card"><b>${E(c.n)}</b><div class="mu">${E(c.tel||'sem telefone')}<br>${E(c.email||'')}</div>${locLine(c)}<p>${mine.filter(o=>!['Entregue','Cancelado'].includes(o.status)).length} ativa(s) · ${mine.filter(o=>o.status==='Entregue'&&day(o.ts)===day(Date.now())).length} entregue(s) hoje</p><button class="sm ${c.on?'g':'s'}" onclick="tg(${c.id})">${c.on?'Disponível':'Indisponível'}</button> ${dg(c.tel)?`<a class="btn sm s" href="tel:${dg(c.tel)}">Ligar</a> `:''}<button class="sm r" onclick="delC(${c.id})">Remover</button></div>`}).join('')||'<span class="mu">Nenhum entregador cadastrado.</span>'}</div>`}
+<h2>Equipe</h2><div class="grid">${D.couriers.map(c=>{const mine=D.orders.filter(o=>o.courier==c.id);return`<div class="card"><b>${E(c.n)}</b><div class="mu">${E(c.tel||'sem telefone')}<br>${E(c.email||'')}</div>${locLine(c)}<p class="mu">💵 Dinheiro a acertar hoje: <b>${R(mine.filter(o=>o.status==='Entregue'&&day(o.ts)===day(Date.now())&&o.pay==='Dinheiro').reduce((t,o)=>t+o.total,0))}</b></p><p>${mine.filter(o=>!['Entregue','Cancelado'].includes(o.status)).length} ativa(s) · ${mine.filter(o=>o.status==='Entregue'&&day(o.ts)===day(Date.now())).length} entregue(s) hoje</p><button class="sm ${c.on?'g':'s'}" onclick="tg(${c.id})">${c.on?'Disponível':'Indisponível'}</button> ${dg(c.tel)?`<a class="btn sm s" href="tel:${dg(c.tel)}">Ligar</a> `:''}<button class="sm r" onclick="delC(${c.id})">Remover</button></div>`}).join('')||'<span class="mu">Nenhum entregador cadastrado.</span>'}</div>`}
 async function tg(id){const c=D.couriers.find(x=>x.id===id);await sb.from('couriers').update({on_duty:!c.on}).eq('id',id);await loadAll();render()}
 function custs(){const m={};(D.customers||[]).forEach(c=>{m[dg(c.phone)||'id'+c.id]={...c,reg:1,os:[]}});
  D.orders.forEach(o=>{const k=dg(o.phone)||'o'+o.id,c=m[k]=m[k]||{name:o.name,phone:o.phone,addr:o.addr,ref:o.ref,os:[]};c.os.push(o);if(!c.reg){c.addr=o.addr;c.ref=o.ref}});
@@ -250,12 +267,62 @@ function Portaria(){const sel=day(new Date(PD+'T12:00:00')),L=(D.cs||[]).filter(
 <details class="card" style="margin-top:12px"><summary><b>Preços e custos da portaria</b> <span class="mu">(P20, água e outros)</span></summary><div class="wrap"><table><tr><th>Item</th><th>Preço</th><th>Custo (opcional)</th></tr>${['p20','a10','a20','ou'].map(id=>`<tr><td>${piName(id)}</td><td><input id="ptp_${id}" type="number" step="0.01" value="${piPrice(id)}" style="margin:0"></td><td><input id="ptc_${id}" type="number" step="0.01" value="${piCost(id)}" style="margin:0"></td></tr>`).join('')}</table></div><p class="mu">Os preços e custos de P13, P13 completo e P45 vêm da aba Config. O custo entra no cálculo do lucro.</p><button onclick="savePt()">Salvar</button></details>`}
 function Config(){return`<div class="card"><label>WhatsApp da empresa (com DDI)</label><input id="cw" value="${D.phone}"><h3>Preços e custos</h3>${D.prods.map(p=>`<b>${p.n}</b><div class="grid"><div><label>Preço</label><input id="pp_${p.id}" type="number" value="${p.p}"></div><div><label>Custo</label><input id="pc_${p.id}" type="number" value="${p.c}"></div></div>`).join('')}<button onclick="cfg()">Salvar</button></div>`}
 function cfg(){D.phone=v('cw');D.prods.forEach(p=>{p.p=+v('pp_'+p.id)||p.p;p.c=+v('pc_'+p.id)||p.c});save();alert('Salvo');render()}
+/* ---------- AVISOS (som, vibração, notificação) ---------- */
+let AC=null,KNOWN=null,MYKNOWN=null,TT=null,LN=null,NID=1,NPERM=false,OWN=0;
+async function askNotif(){try{if(NATIVE){LN=LN||Capacitor.registerPlugin('LocalNotifications');const p=await LN.requestPermissions();NPERM=p.display==='granted';if(NPERM)await LN.createChannel({id:'pedidos',name:'Pedidos e entregas',importance:5,vibration:true,visibility:1})}else if('Notification' in window&&Notification.permission==='default'){await Notification.requestPermission()}}catch(e){}}
+function unlockAudio(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}}
+['click','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{unlockAudio()},{passive:true}));
+document.addEventListener('click',()=>{if(!window.__asked&&ME){window.__asked=1;askNotif()}});
+function beep(n=3){try{if(!AC)return;if(AC.state==='suspended')AC.resume();const t=AC.currentTime;for(let i=0;i<n;i++){[880,1175].forEach((f,j)=>{const o=AC.createOscillator(),g=AC.createGain(),st=t+i*0.7+j*0.22;o.type='sine';o.frequency.value=f;o.connect(g);g.connect(AC.destination);g.gain.setValueAtTime(0.0001,st);g.gain.exponentialRampToValueAtTime(0.5,st+0.02);g.gain.exponentialRampToValueAtTime(0.0001,st+0.2);o.start(st);o.stop(st+0.22)})}}catch(e){}}
+function toast(t,b){let e=$('toast');if(!e){e=document.createElement('div');e.id='toast';e.className='toast';e.onclick=()=>e.remove();document.body.appendChild(e)}
+ e.innerHTML='🔔 '+E(t)+(b?'<div style="font-weight:400;font-size:14px">'+E(b)+'</div>':'')+'<div style="font-weight:400;font-size:12px;opacity:.85">Toque para fechar</div>';clearTimeout(TT);TT=setTimeout(()=>{const x=$('toast');if(x)x.remove()},60000)}
+async function sysNotify(t,b){try{if(NATIVE){if(!LN||!NPERM)return;await LN.schedule({notifications:[{id:NID++,title:t,body:b,channelId:'pedidos'}]})}
+ else if('Notification' in window&&Notification.permission==='granted'){const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(r&&r.showNotification)r.showNotification(t,{body:b,icon:'icon-192.png',vibrate:[300,150,300],tag:'savio'});else new Notification(t,{body:b})}}catch(e){}}
+function avisar(t,b){beep();try{navigator.vibrate&&navigator.vibrate([300,150,300,150,300])}catch(e){}toast(t,b);if(NATIVE||document.visibilityState!=='visible')sysNotify(t,b)}
+const FIM=['Entregue','Cancelado'];
+function checkNew(){
+ if(STAFF){const ids=D.orders.map(o=>o.id);
+  if(KNOWN===null){KNOWN=new Set(ids)}else{const nu=D.orders.filter(o=>!KNOWN.has(o.id)&&!FIM.includes(o.status));ids.forEach(i=>KNOWN.add(i));
+   if(nu.length&&Date.now()-OWN>8000){const o=nu[nu.length-1];avisar(nu.length>1?nu.length+' novos pedidos':'Novo pedido #'+o.id,nu.length>1?'Veja a aba Pedidos.':o.name+' · '+o.qty+'x '+(prod(o.pid)?prod(o.pid).n:'')+' · '+R(o.total)+' · '+o.addr)}}}
+ else if(MYC){const mine=D.orders.filter(o=>o.courier==MYC.id&&!FIM.includes(o.status)).map(o=>o.id);
+  if(MYKNOWN===null){MYKNOWN=new Set(mine)}else{const nu=mine.filter(i=>!MYKNOWN.has(i));mine.forEach(i=>MYKNOWN.add(i));
+   if(nu.length){const o=D.orders.find(x=>x.id===nu[0]);avisar(nu.length>1?nu.length+' novas entregas':'Nova entrega #'+o.id,nu.length>1?'Veja suas entregas.':o.name+' · '+o.addr)}}}}
+
+/* ---------- ENDEREÇO -> MAPA (entregador mais próximo) ---------- */
+const GEO={};let GQ=[],GRUN=false;
+const fullAddr=o=>{const a=String(o.addr||'');return /jaragu|\bsc\b|guaramirim|schroeder|corup|massaranduba|santa catarina/i.test(a)?a:a+', Jaraguá do Sul - SC'};
+function geoGet(o){const k=fullAddr(o);if(GEO[k]!==undefined)return GEO[k];
+ try{const c=localStorage.getItem('g:'+k);if(c){GEO[k]=JSON.parse(c);return GEO[k]}}catch(e){}
+ GEO[k]='q';GQ.push(k);geoRun();return 'q'}
+async function geoRun(){if(GRUN)return;GRUN=true;
+ while(GQ.length){const k=GQ.shift();let r=null;
+  try{const j=await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&accept-language=pt-BR&viewbox=-49.5,-26.1,-48.7,-26.8&q='+encodeURIComponent(k))).json();if(j&&j[0])r={lat:+j[0].lat,lng:+j[0].lon}}catch(e){r='err'}
+  GEO[k]=r;if(r!=='err'){try{localStorage.setItem('g:'+k,JSON.stringify(r))}catch(e){}}
+  soft();await new Promise(z=>setTimeout(z,1100))}
+ GRUN=false}
+const hav=(a,b)=>{const r=Math.PI/180,x=(b.lat-a.lat)*r,y=(b.lng-a.lng)*r,h=Math.sin(x/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(y/2)**2;return 12742*Math.asin(Math.sqrt(h))};
+function nearest(o){if(o.courier||FIM.includes(o.status))return '';
+ const g=geoGet(o);
+ if(g==='q')return '<div class="mu" style="margin-top:6px">📍 localizando o endereço…</div>';
+ if(!g||g==='err')return '<div class="mu" style="margin-top:6px">📍 endereço não localizado no mapa</div>';
+ const L=D.couriers.filter(c=>c.on&&LOC[c.id]&&LOC[c.id].lat!=null&&(Date.now()-Date.parse(LOC[c.id].ts))<10*6e4).map(c=>({c,d:hav(g,{lat:+LOC[c.id].lat,lng:+LOC[c.id].lng}),n:D.orders.filter(x=>x.courier==c.id&&!FIM.includes(x.status)).length})).sort((a,b)=>a.d-b.d);
+ if(!L.length)return '<div class="mu" style="margin-top:6px">📍 nenhum entregador disponível com localização recente</div>';
+ const b=L[0];return `<div style="margin-top:6px">📍 Mais próximo: <b>${E(b.c.n)}</b><br><span class="mu">${b.d.toFixed(1).replace('.',',')} km em linha reta · ${b.n} entrega(s) ativa(s)</span><br><button class="sm g" onclick="setCo(${o.id},${b.c.id})">Atribuir a ${E(b.c.n)}</button></div>`}
+
 /* ---------- ENTREGADOR ---------- */
 function entreg(){if(!ME)return loginForm('Área do entregador');
- if(!MYC)return`<div class="card" style="max-width:420px;margin:30px auto"><p>Esta conta não está cadastrada como entregador.</p>${STAFF?'<a class="btn" href="#admin">Ir para o painel</a> ':''}<button class="sm s" onclick="out()">Sair</button></div>`;
- const c=MYC,mine=D.orders.filter(o=>o.courier==c.id),L=mine.filter(o=>!['Entregue','Cancelado'].includes(o.status)),dn=mine.filter(o=>o.status==='Entregue'&&day(o.ts)===day(Date.now())).length,on=gpsId!==null;
- return`<h2 style="margin-top:0">Olá, ${E(c.n)}</h2><div class="grid"><div class="card"><div class="mu">Entregas ativas</div><div class="k">${L.length}</div></div><div class="card"><div class="mu">Entregues hoje</div><div class="k">${dn}</div></div><div class="card"><b>Minha localização</b><div class="mu">${on?'compartilhando com a empresa':'desligada'}</div><button class="sm ${on?'s':'g'}" onclick="gps(${c.id})">${on?'Parar':'Compartilhar localização'}</button></div></div>
-<h2>Minhas entregas</h2>${L.map(o=>`<div class="card" style="margin-bottom:10px"><b>#${o.id} — ${o.qty}x ${prod(o.pid).n}</b> <span class="badge">${o.status}</span><p>${E(o.name)} · <a href="tel:${dg(o.phone)}">${E(o.phone)}</a><br>${E(o.addr)}${o.ref?'<br>Ref.: '+E(o.ref):''}${o.notes?'<br>Obs.: '+E(o.notes):''}<br><b>${R(o.total)}</b> · ${o.pay}${o.change>o.total?'<br>Levar troco de <b>'+R(o.change-o.total)+'</b>':''}</p><a class="btn sm s" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.addr)}">Abrir no mapa</a> ${o.status!=='Saiu para entrega'?`<button class="sm" onclick="setSt(${o.id},'Saiu para entrega')">Saí para entrega</button>`:`<button class="sm g" onclick="if(confirm('Confirmar a entrega do pedido #${o.id}?'))setSt(${o.id},'Entregue')">Marcar como entregue</button>`}</div>`).join('')||'<div class="card mu">Nenhuma entrega atribuída no momento.</div>'}`}
+ if(!MYC)return`<div class="card" style="max-width:420px;margin:30px auto"><p>Esta conta não está cadastrada como entregador.</p><button class="sm s" onclick="out()">Sair</button></div>`;
+ const c=MYC,mine=D.orders.filter(o=>o.courier==c.id),L=mine.filter(o=>!FIM.includes(o.status)),hoje=mine.filter(o=>o.status==='Entregue'&&day(o.ts)===day(Date.now())),on=gpsId!==null,
+  soma=p=>hoje.filter(o=>o.pay===p).reduce((t,o)=>t+o.total,0),tot=hoje.reduce((t,o)=>t+o.total,0);
+ return`<h2 style="margin-top:0">Olá, ${E(c.n)}</h2><div class="grid"><div class="card"><div class="mu">Entregas ativas</div><div class="k">${L.length}</div></div><div class="card"><div class="mu">Entregues hoje</div><div class="k">${hoje.length}</div></div><div class="card"><b>Minha localização</b><div class="mu">${on?'compartilhando com a empresa':'desligada'}</div><button class="sm ${on?'s':'g'}" onclick="gps(${c.id})">${on?'Parar':'Compartilhar localização'}</button></div></div>
+<h2>Minhas entregas</h2>${L.map(o=>{const q=encodeURIComponent(fullAddr(o)),pg=(o.pay==='Dinheiro'?'💵 ':o.pay==='Pix'?'⚡ ':'💳 ')+o.pay;return`<div class="card" style="margin-bottom:10px"><b>#${o.id} — ${o.qty}x ${prod(o.pid)?prod(o.pid).n:''}</b> <span class="badge">${o.status}</span><p>${E(o.name)}<br>${E(o.addr)}${o.ref?'<br>Ref.: '+E(o.ref):''}${o.notes?'<br>Obs.: '+E(o.notes):''}<br><b>${R(o.total)}</b> · ${pg}${o.change>o.total?'<br>Levar troco de <b>'+R(o.change-o.total)+'</b>':''}</p>
+<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px"><a class="btn sm s" href="tel:${dg(o.phone)}">📞 Ligar</a><button class="sm s" onclick="waE(${o.id})">💬 WhatsApp</button><a class="btn sm s" target="_blank" rel="noopener" href="https://waze.com/ul?q=${q}&navigate=yes">🚗 Waze</a><a class="btn sm s" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${q}">🗺️ Google Maps</a></div>
+${o.status!=='Saiu para entrega'?`<button onclick="setSt(${o.id},'Saiu para entrega')">Saí para entrega</button>`:`<button class="g" onclick="confirmEntrega(${o.id})">✔ Entreguei</button>`}</div>`}).join('')||'<div class="card mu">Nenhuma entrega atribuída no momento.</div>'}
+<h2>Acerto de hoje</h2><div class="card"><div class="grid"><div><div class="mu">💵 Dinheiro a repassar</div><div class="k">${R(soma('Dinheiro'))}</div></div><div><div class="mu">⚡ Pix</div><div class="k">${R(soma('Pix'))}</div></div><div><div class="mu">💳 Cartão</div><div class="k">${R(soma('Cartão na entrega'))}</div></div></div><p class="mu">${hoje.length} entrega(s) · total ${R(tot)}. O dinheiro a repassar é o valor dos pedidos pagos em dinheiro (o troco já volta para o cliente).</p></div>`}
+function waE(id){const o=D.orders.find(x=>x.id===id);if(o)wa(o.phone,'Olá, '+String(o.name).split(' ')[0]+'! Sou o entregador da Sávio Gás e estou a caminho com o seu pedido #'+o.id+'.')}
+function confirmEntrega(id){const o=D.orders.find(x=>x.id===id);if(!o)return;const d=document.createElement('div');d.id='dlg';d.className='ov';
+ d.innerHTML=`<div class="card" style="max-width:420px;width:100%"><h3 style="margin-top:0">Entrega #${o.id}</h3><p>Receber: <b>${R(o.total)}</b>${o.change>o.total?'<br>Troco de <b>'+R(o.change-o.total)+'</b>':''}</p><label>Como o cliente pagou?</label><select id="dpay">${PAY.map(p=>`<option ${p===o.pay?'selected':''}>${p}</option>`).join('')}</select><button class="g" onclick="doEntrega(${o.id})">Confirmar entrega</button> <button class="s" onclick="$('dlg').remove()">Voltar</button></div>`;document.body.appendChild(d)}
+async function doEntrega(id){const o=D.orders.find(x=>x.id===id),p=$('dpay').value;$('dlg').remove();if(!o)return;o.status='Entregue';o.pay=p;await putOrder(o,true)}
 render();init();
-if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker' in navigator&&!NATIVE)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script></body></html>
