@@ -115,6 +115,21 @@ const FORM=st=>`<div class="card"><div class="grid" style="grid-template-columns
 <button class="ac lg2" style="width:100%" onclick="pedir(${st})">${st?'Registrar pedido':'Confirmar e enviar no WhatsApp'}</button><div id="msg"></div></div>`;
 const SB_URL='https://lmfwizxzldhecxglalkf.supabase.co',SB_KEY='sb_publishable_CdDG_pajFwN938YqvvidPg_cyshVjtb';
 let sb=null;try{sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){}
+ let LAST={};try{LAST=JSON.parse(localStorage.getItem('savio_last')||'{}')||{}}catch(e){}
+const saveLast=o=>{LAST=o;try{localStorage.setItem('savio_last',JSON.stringify(o))}catch(e){}};
+function forgetLast(){LAST={};try{localStorage.removeItem('savio_last')}catch(e){}render()}
+function againCard(){
+ if(!LAST.n||!D.prods.find(x=>x.id===LAST.pid))return'';
+ const x=prod(LAST.pid),q=LAST.q||1;
+ return`<div class="card" style="margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:230px"><div class="eyebrow">Pedir de novo</div><b>Oi, ${E(String(LAST.n).split(' ')[0])}! ${q}x ${x.n} · ${R(x.p*q)}</b><div class="mu">${E(LAST.a)} · ${E(LAST.pay)}</div></div><button class="ac" onclick="again()">Confirmar pedido</button><button class="s sm" onclick="$('pedido').scrollIntoView({behavior:'smooth'})">Alterar</button><button class="s sm" onclick="forgetLast()">Não sou eu</button></div>`}
+function again(){
+ const m={fn:LAST.n,ft:LAST.t,fa:LAST.a,fr:LAST.r||'',fp:LAST.pid,fq:LAST.q||1,fy:LAST.pay};
+ for(const k in m)$(k).value=m[k];$('fc').value='';
+ pedir(0);$('pedido').scrollIntoView({behavior:'smooth'})}
+function prefill(){
+ if(view!=='loja'||!LAST.n||!$('fn')||$('fn').value)return;
+ const m={fn:LAST.n,ft:LAST.t,fa:LAST.a,fr:LAST.r||'',fp:LAST.pid,fq:LAST.q||1,fy:LAST.pay};
+ for(const k in m)if($(k)&&m[k]!=null)$(k).value=m[k]}
 const soft=()=>{const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;render()};
 const mapO=r=>({id:r.id,name:r.name,phone:r.phone,addr:r.addr,pid:r.pid,qty:r.qty,total:+r.total,pay:r.pay,change:+r.troco,status:r.status,courier:r.courier,ts:Date.parse(r.ts),ref:r.ref,notes:r.notes,cid:r.customer_id});
 async function loadPub(){const {data}=await sb.from('kv').select('value').eq('key','catalog').maybeSingle();if(data){D.prods=data.value.prods.map(p=>({...p,c:0}));D.phone=data.value.phone}}
@@ -140,6 +155,7 @@ async function pedir(st){const n=cl(v('fn')),t=cl(v('ft')),a=cl(v('fa')),r=cl(v(
  if(st){const rr=await sb.from('orders').insert({name:n,phone:t,addr:a,ref:r||null,notes:cl(v('fo'))||null,customer_id:PF.id||null,pid:x.id,qty:q,total:tot,pay,troco:ch}).select('id').single();id=rr.data&&rr.data.id;error=rr.error}
  else{const rr=await sb.rpc('create_order',{p_name:n,p_phone:t,p_addr:a,p_pid:x.id,p_qty:q,p_pay:pay,p_change:ch,p_ref:r||null});id=rr.data;error=rr.error}
  if(error){if(w)w.close();warn('Não foi possível registrar o pedido. Tente de novo ou chame no WhatsApp.');return}
+ if(!st)saveLast({n,t,a,r,pid:x.id,q,pay});
  if(w)w.location='https://wa.me/'+D.phone.replace(/\D/g,'')+'?text='+encodeURIComponent(`*Pedido #${id}*\nCliente: ${n}\nTel: ${t}\nEndereço: ${a}${r?'\nReferência: '+r:''}\n${q}x ${x.n}\nTotal: ${R(tot)}\nPagamento: ${pay}${ch?' (troco para '+R(ch)+')':''}`);
  if(st){PF={};await loadAll();render()}else $('msg').innerHTML=`<div class="warn okb">✅ Pedido #${id} registrado! Total ${R(tot)}. Se o WhatsApp não abriu, chame (47) 98494-2485.</div>`}
 async function putOrder(o){if(!sb)return;const r=await sb.from('orders').update({status:o.status,courier:o.courier}).eq('id',o.id);if(r.error)alert('Não foi possível atualizar o pedido: '+r.error.message);await loadAll();render()}
@@ -160,6 +176,7 @@ function render(){
  $('nav').innerHTML=view==='loja'?'<a class="nl" href="#produtos" onclick="$(\'produtos\').scrollIntoView();return false">Produtos</a><a class="nl" href="#pedido" onclick="$(\'pedido\').scrollIntoView();return false">Pedido</a><a class="btn w sm" href="#" onclick="wa(D.phone,\'Olá, Sávio Gás! Quero fazer um pedido.\');return false">WhatsApp</a>':(STAFF?'<a class="btn s sm" href="#loja">Ver loja</a>':'')+(ME?'<button class="s sm" onclick="out()">Sair</button>':'');
  $('app').innerHTML=view==='loja'?loja():view==='admin'?(STAFF?admin():login()):entreg();
  if(view==='admin'&&STAFF&&tab==='Entregadores')drawMap()}
+  prefill();
 /* LOJA */
 function loja(){const go2=`$('pedido').scrollIntoView({behavior:'smooth'});return false`;return`
 <div class="hero"><div style="position:relative;z-index:1"><span class="pill"><i class="dot"></i>Atendendo agora · todos os dias</span><h1>Seu gás em casa, <em>rápido e seguro</em></h1><p>Peça seu botijão pelo site ou WhatsApp e receba na sua porta. Entregadores próprios e pagamento na entrega.</p><div class="cta"><a class="btn ac lg2" href="#pedido" onclick="${go2}">Fazer pedido</a><a class="btn w lg2" href="#" onclick="wa(D.phone,'Olá, Sávio Gás! Quero fazer um pedido.');return false">WhatsApp</a></div><div class="tel">📞 Telefone: <b>3371-3377</b> · WhatsApp: <b>(47) 98494-2485</b></div></div><div class="hv"><div class="lg">${LOGO?`<img src="${LOGO}" alt="Sávio Gás">`:`<svg viewBox="0 0 24 24" width="120" fill="#ff7a1a"><path d="M12 2s5 4.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/></svg>`}</div></div></div>
