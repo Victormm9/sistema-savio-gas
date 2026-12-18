@@ -1,10 +1,15 @@
 // Service worker do app Sávio Gás Equipe.
 // Rede primeiro (dados sempre atualizados); cache só como reserva para abrir o app sem internet.
-const CACHE = 'savio-equipe-v1';
-const SHELL = ['./app.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'savio-equipe-v2';
+const SHELL = ['./app.html', './app.css', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    // Cacheia um a um: se um ícone estiver faltando, o app ainda instala.
+    await Promise.allSettled(SHELL.map(u => c.add(u)));
+    self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', e => {
