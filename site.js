@@ -26,7 +26,7 @@ function cfOk(){const cb=_pendCb,c=$('cfmbox');_pendCb=null;if(c)c.innerHTML='';
 function cfNo(){_pendCb=null;const c=$('cfmbox');if(c)c.innerHTML=''}
 function goTab(t){tab=t;PF={};CF={};render()}
 const INFO={horario:'Seg a sex 8h–20h · Sáb 8h–14h · Dom 9h–13h30',plantao:'Plantão de entrega até as 20h, todos os dias',bairros:'Jaraguá do Sul e bairros próximos — consulte o seu',prazo:'em até 30 minutos',cancel:'chame no WhatsApp antes da saída para entrega'};
-function updTot(){try{const p=$('fp'),q=$('fq'),y=$('fy'),t=$('ftot'),w=$('fcw');if(!p||!q)return;const tot=prod(p.value).p*(+q.value||1);if(t)t.textContent=R(tot);if(w)w.style.display=(y&&y.value==='Dinheiro')?'':'none'}catch(e){}}
+function updTot(){try{const y=$('fy'),t=$('ftot'),w=$('fcw');if(t)t.textContent=R(cartTot());if(w)w.style.display=(y&&y.value==='Dinheiro')?'':'none'}catch(e){}}
 const wa=(tel,msg)=>window.open('https://wa.me/'+wn(tel)+'?text='+encodeURIComponent(msg),'_blank');
 const MK='<svg viewBox="0 0 24 24" width="24" height="24" fill="#ff7a1a"><path d="M12 2s5 4.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/></svg>';
 const logo=(s)=>LOGO?`<img src="${LOGO}" alt="Sávio Gás">`:`<span class="mk">${MK}</span>`;
@@ -34,8 +34,25 @@ const PRODUCT_IMG={p05:'img/p05.webp',p08:'img/p08.webp',p08c:'img/p08.webp',p13
 const BOT=id=>`<img src="${PRODUCT_IMG[id]||PRODUCT_IMG.p13}" alt="${E(prod(id).n)}" loading="lazy">`;
 const ACCD={valal:'Regulador de gás Aliança, uso doméstico — 5 anos de garantia',valimar:'Regulador de gás Imar Gás 1 kg/h — 5 anos de garantia',mang:'Mangueira para gás GLP, uso doméstico',brac:'Braçadeira de aço para mangueira de gás — preço por unidade'};
 const PDESC=x=>isAcc(x.id)?(ACCD[x.id]||'Acessório'):(x.swap?'Troca — devolva seu botijão vazio':'Completo — botijão cheio, sem troca');
-const PCARD=x=>`<div class="card pc">${x.id==='p13'?'<span class="tag">Mais pedido</span>':''}<div class="art">${BOT(x.id)}</div><b>${x.n}</b><div class="mu" style="margin:2px 0 4px">${PDESC(x)}</div><div class="price">${R(x.p)}</div><a class="btn sm" style="width:100%" href="#pedido" onclick="$('fp').value='${x.id}';updTot();$('pedido').scrollIntoView({behavior:'smooth'});return false">Pedir este</a></div>`;
-const PACC=()=>{const a=D.prods.filter(x=>isAcc(x.id));return a.length?`<h2 style="margin-top:34px">Acessórios</h2><p class="sub">Tudo para instalar seu botijão com segurança.</p><div class="grid">${a.map(PCARD).join('')}</div>`:''};
+/* ===== Carrinho (vários itens) e Kit instalação ===== */
+let CART=[];
+const KIT=[['valal',1],['mang',1],['brac',2]];
+const kitOk=()=>KIT.every(([id])=>D.prods.some(p=>p.id===id));
+const kitTot=()=>KIT.reduce((t,[id,q])=>t+prod(id).p*q,0);
+const cartTot=()=>CART.reduce((t,i)=>t+prod(i.id).p*i.q,0);
+function cartHtml(){
+ if(!CART.length)return'<p class="mu" style="margin:4px 0 10px">Seu pedido está vazio. Escolha o produto, a quantidade e toque em <b>+ Adicionar</b>.</p>';
+ const sug=(CART.some(i=>!isAcc(i.id))&&!CART.some(i=>isAcc(i.id))&&kitOk())?`<div style="border:1px dashed var(--bd);border-radius:10px;padding:8px 12px;margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="mu" style="flex:1;min-width:200px">🔧 Precisa de válvula, mangueira e braçadeiras?</span><button type="button" class="sm" onclick="kitAdd()">Adicionar kit instalação · ${R(kitTot())}</button></div>`:'';
+ return`<div class="wrap"><table>${CART.map((i,k)=>{const x=prod(i.id);return`<tr><td>${E(x.n)}<br><span class="mu">${R(x.p)} cada</span></td><td style="white-space:nowrap"><button type="button" class="s sm" aria-label="Diminuir" onclick="cartQ(${k},-1)">−</button> <b>${i.q}</b> <button type="button" class="s sm" aria-label="Aumentar" onclick="cartQ(${k},1)">+</button></td><td>${R(x.p*i.q)}</td><td><button type="button" class="s sm" aria-label="Remover" onclick="cartDel(${k})">✕</button></td></tr>`}).join('')}</table></div>${sug}`}
+function cartDraw(){const e=$('cart');if(e)e.innerHTML=cartHtml();updTot()}
+function cartAdd(id,q){if(!D.prods.some(p=>p.id===id))return;q=Math.max(1,Math.floor(+q||1));const i=CART.find(c=>c.id===id);if(i)i.q=Math.min(20,i.q+q);else CART.push({id,q:Math.min(20,q)});cartDraw()}
+function cartQ(k,d){const i=CART[k];if(!i)return;i.q=Math.min(20,i.q+d);if(i.q<1)CART.splice(k,1);cartDraw()}
+function cartDel(k){CART.splice(k,1);cartDraw()}
+function addSel(){cartAdd(v('fp'),$('fq')?$('fq').value:1);if($('fq'))$('fq').value=1}
+function kitAdd(){KIT.forEach(([id,q])=>cartAdd(id,q))}
+const PCARD=x=>`<div class="card pc">${x.id==='p13'?'<span class="tag">Mais pedido</span>':''}<div class="art">${BOT(x.id)}</div><b>${x.n}</b><div class="mu" style="margin:2px 0 4px">${PDESC(x)}</div><div class="price">${R(x.p)}</div><a class="btn sm" style="width:100%" href="#pedido" onclick="cartAdd('${x.id}',1);$('pedido').scrollIntoView({behavior:'smooth'});return false">Pedir este</a></div>`;
+const kitCard=()=>`<div class="card pc"><span class="tag">Kit</span><div class="art" style="gap:2px">${['valal','mang','brac'].map(id=>`<img src="${PRODUCT_IMG[id]}" alt="" loading="lazy" style="height:74px;width:auto;max-width:33%">`).join('')}</div><b>Kit instalação</b><div class="mu" style="margin:2px 0 4px">Válvula Aliança + mangueira + 2 braçadeiras</div><div class="price">${R(kitTot())}</div><a class="btn sm" style="width:100%" href="#pedido" onclick="kitAdd();$('pedido').scrollIntoView({behavior:'smooth'});return false">Adicionar o kit</a></div>`;
+const PACC=()=>{const a=D.prods.filter(x=>isAcc(x.id));return a.length?`<h2 style="margin-top:34px">Acessórios</h2><p class="sub">Tudo para instalar seu botijão com segurança.</p><div class="grid">${(kitOk()?kitCard():'')+a.map(PCARD).join('')}</div>`:''};
 const PSEL=()=>{const o=x=>`<option value="${x.id}">${x.n} — ${R(x.p)}</option>`,g=D.prods.filter(x=>!isAcc(x.id)),a=D.prods.filter(x=>isAcc(x.id));return a.length?`<optgroup label="Gás">${g.map(o).join('')}</optgroup><optgroup label="Acessórios">${a.map(o).join('')}</optgroup>`:g.map(o).join('')};
 const FORM=st=>`<div class="card">
 <fieldset><legend>1 · Seus dados</legend>
@@ -44,29 +61,31 @@ const FORM=st=>`<div class="card">
 <fieldset><legend>2 · Entrega</legend>
 <label for="fa">Endereço de entrega</label><input id="fa" autocomplete="street-address" placeholder="Rua, número, bairro" value="${E(PF.a)}">
 <label for="fr">Ponto de referência (opcional)</label><input id="fr" placeholder="Ex.: casa azul, perto da padaria" value="${E(PF.r)}">${st?`<label for="fo">Observações</label><input id="fo" value="${E(PF.o)}">`:''}</fieldset>
-<fieldset><legend>3 · Pagamento</legend>
-<label for="fp">Produto</label><select id="fp" onchange="updTot()">${PSEL()}</select>
-<label for="fq">Quantidade</label><input id="fq" type="number" min="1" max="20" value="1" onchange="updTot()" oninput="updTot()">
+<fieldset><legend>3 · Pedido e pagamento</legend>
+<label for="fp">Produto e quantidade</label><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="fp" style="flex:1;min-width:170px">${PSEL()}</select><input id="fq" type="number" min="1" max="20" value="1" aria-label="Quantidade" style="width:72px"><button type="button" class="s" style="margin-bottom:10px" onclick="addSel()">+ Adicionar</button></div>
+<div id="cart">${cartHtml()}</div>
 <label for="fy">Pagamento</label><select id="fy" onchange="updTot()">${PAY.map(x=>`<option>${x}</option>`).join('')}</select>
 <div id="fcw" style="display:none"><label for="fc">Troco para (só dinheiro)</label><input id="fc" type="number" placeholder="R$"></div></fieldset>
-<div class="ftot"><span>Total</span><span id="ftot">${R(prod(D.prods[0].id).p)}</span></div>
+<div class="ftot"><span>Total</span><span id="ftot">${R(cartTot())}</span></div>
 <button class="ac lg2" style="width:100%" onclick="pedir(${st})">${st?'Registrar pedido':'Confirmar e enviar no WhatsApp'}</button><div id="msg"></div></div>`;
 const SB_URL='https://lmfwizxzldhecxglalkf.supabase.co',SB_KEY='sb_publishable_CdDG_pajFwN938YqvvidPg_cyshVjtb';
 let sb=null;try{sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){}
  let LAST={};try{LAST=JSON.parse(localStorage.getItem('savio_last')||'{}')||{}}catch(e){}
 const saveLast=o=>{LAST=o;try{localStorage.setItem('savio_last',JSON.stringify(o))}catch(e){}};
 function forgetLast(){LAST={};try{localStorage.removeItem('savio_last')}catch(e){}render()}
+const lastItems=()=>(Array.isArray(LAST.items)&&LAST.items.length?LAST.items:[{id:LAST.pid,q:LAST.q||1}]).filter(i=>D.prods.some(p=>p.id===i.id));
 function againCard(){
- if(!LAST.n||!D.prods.find(x=>x.id===LAST.pid))return'';
- const x=prod(LAST.pid),q=LAST.q||1;
- return`<div class="card" style="margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:230px"><div class="eyebrow">Pedir de novo</div><b>Oi, ${E(String(LAST.n).split(' ')[0])}! ${q}x ${x.n} · ${R(x.p*q)}</b><div class="mu">${E(LAST.a)} · ${E(LAST.pay)}</div></div><button class="ac" onclick="again()">Confirmar pedido</button><button class="s sm" onclick="$('pedido').scrollIntoView({behavior:'smooth'})">Alterar</button><button class="s sm" onclick="forgetLast()">Não sou eu</button></div>`}
+ if(!LAST.n||!lastItems().length)return'';
+ const it=lastItems(),tt=it.reduce((t,i)=>t+prod(i.id).p*i.q,0);
+ return`<div class="card" style="margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:230px"><div class="eyebrow">Pedir de novo</div><b>Oi, ${E(String(LAST.n).split(' ')[0])}! ${it.map(i=>i.q+'x '+E(prod(i.id).n)).join(' + ')} · ${R(tt)}</b><div class="mu">${E(LAST.a)} · ${E(LAST.pay)}</div></div><button class="ac" onclick="again()">Confirmar pedido</button><button class="s sm" onclick="$('pedido').scrollIntoView({behavior:'smooth'})">Alterar</button><button class="s sm" onclick="forgetLast()">Não sou eu</button></div>`}
 function again(){
- const m={fn:LAST.n,ft:LAST.t,fa:LAST.a,fr:LAST.r||'',fp:LAST.pid,fq:LAST.q||1,fy:LAST.pay};
+ const m={fn:LAST.n,ft:LAST.t,fa:LAST.a,fr:LAST.r||'',fy:LAST.pay};
  for(const k in m)$(k).value=m[k];$('fc').value='';
+ CART=lastItems().map(i=>({id:i.id,q:i.q}));cartDraw();
  pedir(0);$('pedido').scrollIntoView({behavior:'smooth'})}
 function prefill(){
  if(view!=='loja'||!LAST.n||!$('fn')||$('fn').value)return;
- const m={fn:LAST.n,ft:LAST.t,fa:LAST.a,fr:LAST.r||'',fp:LAST.pid,fq:LAST.q||1,fy:LAST.pay};
+ const m={fn:LAST.n,ft:LAST.t,fa:LAST.a,fr:LAST.r||'',fy:LAST.pay};
  for(const k in m)if($(k)&&m[k]!=null)$(k).value=m[k];updTot()}
 const soft=()=>{const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;render()};
 const mapO=r=>({id:r.id,name:r.name,phone:r.phone,addr:r.addr,pid:r.pid,qty:r.qty,total:+r.total,pay:r.pay,change:+r.troco,status:r.status,courier:r.courier,ts:Date.parse(r.ts),ref:r.ref,notes:r.notes,cid:r.customer_id});
@@ -85,18 +104,26 @@ async function doLogin(){const {data,error}=await sb.auth.signInWithPassword({em
 async function afterAuth(se){ME=se?se.user:null;STAFF=false;if(!ME){render();return}STAFF=(await sb.rpc('is_admin')).data===true;await loadAll();syncCat();sub();if(!STAFF&&MYC&&view==='admin'){view='entregador';location.hash='entregador'}render()}
 async function addC(){if(!v('cn')||!v('ce')||D.couriers.length>=5){toast('Informe nome e e-mail (máximo 5 entregadores)');return}await sb.from('couriers').insert({n:v('cn'),tel:v('ct'),email:v('ce').toLowerCase()});await loadAll();render()}
 async function delC(id){ask('Remover entregador?',async()=>{await sb.from('couriers').delete().eq('id',id);await loadAll();render()})}
-async function pedir(st){const n=cl(v('fn')),t=cl(v('ft')),a=cl(v('fa')),r=cl(v('fr')),q=+v('fq'),pay=v('fy'),ch=pay==='Dinheiro'?(+v('fc')||0):0;
+async function pedir(st){const n=cl(v('fn')),t=cl(v('ft')),a=cl(v('fa')),r=cl(v('fr')),pay=v('fy'),ch=pay==='Dinheiro'?(+v('fc')||0):0;
  const warn=m=>{$('msg').innerHTML='<div class="warn">'+m+'</div>'};
- if(n.length<2||dg(t).length<10||a.length<6||q<1||q>20){warn('Preencha nome, telefone válido, endereço e quantidade (1 a 20).');return}
+ if(n.length<2||dg(t).length<10||a.length<6){warn('Preencha nome, telefone válido e endereço.');return}
+ const items=CART.filter(i=>D.prods.some(p=>p.id===i.id)&&i.q>=1&&i.q<=20).map(i=>({id:i.id,q:i.q,x:prod(i.id)}));
+ if(!items.length){warn('Adicione pelo menos um produto ao pedido (botão + Adicionar).');return}
  if(!sb){warn('Sistema não configurado.');return}
- const x=prod(v('fp')),tot=x.p*q;if(ch>0&&ch<tot){warn('O valor do troco deve ser maior ou igual ao total ('+R(tot)+').');return}
- const w=st?null:window.open('about:blank','_blank');let id,error;
- if(st){const rr=await sb.from('orders').insert({name:n,phone:t,addr:a,ref:r||null,notes:cl(v('fo'))||null,customer_id:PF.id||null,pid:x.id,qty:q,total:tot,pay,troco:ch}).select('id').single();id=rr.data&&rr.data.id;error=rr.error}
- else{const rr=await sb.rpc('create_order',{p_name:n,p_phone:t,p_addr:a,p_pid:x.id,p_qty:q,p_pay:pay,p_change:ch,p_ref:r||null});id=rr.data;error=rr.error}
- if(error){if(w)w.close();warn('Não foi possível registrar o pedido. Tente de novo ou chame no WhatsApp.');return}
- if(!st)saveLast({n,t,a,r,pid:x.id,q,pay});
- if(w)w.location='https://wa.me/'+D.phone.replace(/\D/g,'')+'?text='+encodeURIComponent(`*Pedido #${id}*\nCliente: ${n}\nTel: ${t}\nEndereço: ${a}${r?'\nReferência: '+r:''}\n${q}x ${x.n}\nTotal: ${R(tot)}\nPagamento: ${pay}${ch?' (troco para '+R(ch)+')':''}`);
- if(st){PF={};await loadAll();render()}else $('msg').innerHTML=`<div class="warn okb">✅ Pedido #${id} registrado! Total ${R(tot)}. Se o WhatsApp não abriu, chame (47) 98494-2485.</div>`}
+ const tot=items.reduce((s,i)=>s+i.x.p*i.q,0);if(ch>0&&ch<tot){warn('O valor do troco deve ser maior ou igual ao total ('+R(tot)+').');return}
+ const w=st?null:window.open('about:blank','_blank'),ref=items.length>1?('[ENTREGAR JUNTO · '+items.length+' itens] '+r).trim():r,ids=[];let error=null;
+ for(let k=0;k<items.length;k++){const i=items[k],c=k===0?ch:0;let rr;
+  if(st)rr=await sb.from('orders').insert({name:n,phone:t,addr:a,ref:ref||null,notes:cl(v('fo'))||null,customer_id:PF.id||null,pid:i.id,qty:i.q,total:i.x.p*i.q,pay,troco:c}).select('id').single();
+  else rr=await sb.rpc('create_order',{p_name:n,p_phone:t,p_addr:a,p_pid:i.id,p_qty:i.q,p_pay:pay,p_change:c,p_ref:ref||null});
+  if(rr.error){error=rr.error;break}ids.push(st?(rr.data&&rr.data.id):rr.data)}
+ if(error){if(w)w.close();
+  if(ids.length){CART=[];cartDraw();warn('Só parte do pedido foi registrada (#'+ids.join(', #')+'). Chame no WhatsApp (47) 98494-2485 para completar os itens que faltaram.')}
+  else warn('Não foi possível registrar o pedido. Tente de novo ou chame no WhatsApp.');return}
+ if(!st)saveLast({n,t,a,r,pay,pid:items[0].id,q:items[0].q,items:items.map(i=>({id:i.id,q:i.q}))});
+ const idt='#'+ids.join(' e #');
+ if(w)w.location='https://wa.me/'+D.phone.replace(/\D/g,'')+'?text='+encodeURIComponent(`*Pedido ${idt}*\nCliente: ${n}\nTel: ${t}\nEndereço: ${a}${r?'\nReferência: '+r:''}\n${items.map(i=>'• '+i.q+'x '+i.x.n).join('\n')}\nTotal: ${R(tot)}\nPagamento: ${pay}${ch?' (troco para '+R(ch)+')':''}`);
+ CART=[];
+ if(st){PF={};await loadAll();render()}else{cartDraw();$('msg').innerHTML=`<div class="warn okb">✅ Pedido ${idt} registrado! Total ${R(tot)}. Se o WhatsApp não abriu, chame (47) 98494-2485.</div>`}}
 async function putOrder(o){if(!sb)return;const r=await sb.from('orders').update({status:o.status,courier:o.courier}).eq('id',o.id);if(r.error)toast('Não foi possível atualizar o pedido: '+r.error.message);await loadAll();render()}
 const locLine=c=>{const l=LOC[c.id];if(!l)return'<div class="mu">Localização: não compartilhada</div>';const m=Math.round((Date.now()-Date.parse(l.ts))/6e4);return`<div class="mu">${m<3?'🟢 ao vivo':'há '+m+' min'} · <a href="https://www.google.com/maps?q=${+l.lat},${+l.lng}" target="_blank" rel="noopener">ver no mapa</a></div>`};
 let gpsId=null,lastW=0;
