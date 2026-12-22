@@ -10,7 +10,7 @@ const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','
 const dg=s=>String(s||'').replace(/\D/g,'');
 const cl=s=>String(s||'').replace(/[<>"`]/g,'').trim();
 const wn=t=>{t=dg(t);return t.length<=11?'55'+t:t};
-let PF={},CF={},CL=[],OF={s:'',q:''},CQ='',SF='',MAP=null,MV=null;
+let PF={},CF={},CL=[],OF={s:'',q:''},CQ='',SF='',MAP=null,MV=null,LF='vencendo',LQ=[],LQ_TXT='',LMSG_TXT='';
 const mnOf=p=>(D.min&&D.min[p.id]!=null)?D.min[p.id]:5;
 const $=id=>document.getElementById(id),v=id=>$(id).value.trim();
 const R=n=>'R$ '+Number(n).toLocaleString('pt-BR',{minimumFractionDigits:2});
@@ -40,12 +40,12 @@ async function loadPub(){const {data}=await sb.from('kv').select('value').eq('ke
 function syncCat(){if(!STAFF)return;const ids=D.prods.map(x=>x.id);if(P.every(x=>ids.includes(x.id)))return;const pt=D.pt||{},m=P.map(x=>D.prods.find(y=>y.id===x.id)||{...x,c:+(pt[x.id]&&pt[x.id].c)||x.c});D.prods.forEach(y=>{if(!m.some(z=>z.id===y.id))m.push(y)});D.prods=m;D.prods.forEach(p=>{if(!D.stock[p.id])D.stock[p.id]={f:0,e:0}});save();toast('Novos produtos publicados no site')}
 async function loadAll(){const [o,c,l,k,cu,cs]=await Promise.all([sb.from('orders').select('*').order('id'),sb.from('couriers').select('*').order('id'),STAFF?sb.from('kv').select('*').eq('key','private').maybeSingle():Promise.resolve({}),STAFF?sb.from('customers').select('*').order('name'):Promise.resolve({}),STAFF?sb.from('counter_sales').select('*').order('id'):Promise.resolve({})]);
  D.orders=(o.data||[]).map(mapO);D.couriers=(c.data||[]).map(r=>({id:r.id,n:r.n,tel:r.tel,on:r.on_duty,email:r.email}));LOC={};(l.data||[]).forEach(r=>LOC[r.courier_id]=r);D.customers=cu.data||[];D.cs=(cs.data||[]).map(x=>({...x,ts:Date.parse(x.ts),price:+x.price,cost:+x.cost}));
- const pv=k.data&&k.data.value;if(pv){D.stock=pv.stock||{};D.moves=pv.moves||[];D.exp=pv.exp||[];D.min=pv.min||{};D.pt=pv.pt||{};D.prods.forEach(p=>{if(pv.costs&&pv.costs[p.id]!=null)p.c=pv.costs[p.id];if(!D.stock[p.id])D.stock[p.id]={f:0,e:0}})}
+ const pv=k.data&&k.data.value;if(pv){D.stock=pv.stock||{};D.moves=pv.moves||[];D.exp=pv.exp||[];D.min=pv.min||{};D.pt=pv.pt||{};D.notif=pv.notif||{};D.prods.forEach(p=>{if(pv.costs&&pv.costs[p.id]!=null)p.c=pv.costs[p.id];if(!D.stock[p.id])D.stock[p.id]={f:0,e:0}})}
  MYC=ME?(D.couriers.find(x=>String(x.email||'').toLowerCase()===String(ME.email||'').toLowerCase())||null):null;
  if(MYC){const l=await sb.from('loc').select('*').eq('courier_id',MYC.id);LOC={};(l.data||[]).forEach(r=>LOC[r.courier_id]=r)}}
 function save(){if(!STAFF)return;const prods=D.prods.map(({c,...p})=>p),costs=Object.fromEntries(D.prods.map(p=>[p.id,p.c])),er=r=>{if(r.error)toast('Erro ao salvar: '+r.error.message)};
  sb.from('kv').upsert({key:'catalog',value:{phone:D.phone,prods}}).then(er);
- sb.rpc('save_private',{p:{exp:D.exp,costs,min:D.min||{},pt:D.pt||{}}}).then(er)}
+ sb.rpc('save_private',{p:{exp:D.exp,costs,min:D.min||{},pt:D.pt||{},notif:D.notif||{}}}).then(er)}
 function out(){sb.auth.signOut().then(()=>location.reload())}
 let rt=0;function sub(){if(rt)return;rt=1;const f=()=>loadAll().then(()=>{checkNew();soft()});setInterval(()=>{if(ME&&sb)f()},30000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ME&&sb)f()});
  sb.channel('rt').on('postgres_changes',{event:'*',schema:'public',table:'orders'},f).on('postgres_changes',{event:'*',schema:'public',table:'loc'},f).on('postgres_changes',{event:'*',schema:'public',table:'couriers'},f).on('postgres_changes',{event:'*',schema:'public',table:'counter_sales'},f).subscribe()}
@@ -123,9 +123,9 @@ function loja(){return`<div class="hero"><div><h1>Gás na sua porta, rápido e s
 /* ---------- LOGIN ---------- */
 function login(){return ME?'<div class="card" style="max-width:380px;margin:30px auto">Esta conta não tem permissão de administrador. <button class="sm s" onclick="sb.auth.signOut().then(()=>location.reload())">Sair</button></div>':loginForm()}
 /* ---------- ADMIN ---------- */
-const TABS=['Painel','Pedidos','Venda no balcão','Entregadores','Clientes','Marketing','Financeiro','Estoque','Preços e ajustes'];
-const TABDESC={'Painel':'Resumo do dia — vendas, pedidos pendentes e alertas que precisam da sua atenção.','Pedidos':'Todos os pedidos recebidos, com cliente, endereço, pagamento e entregador.','Venda no balcão':'Lançamento de vendas feitas na loja, para o cliente que busca pessoalmente.','Clientes':'Base de clientes, histórico de compras e lembrete de recompra.','Marketing':'Textos prontos de promoção e mensagens para divulgar no WhatsApp e nas redes.','Estoque':'Botijões cheios e vazios, entradas, saídas e contagem de inventário.','Entregadores':'Equipe de entrega, mapa ao vivo e acesso de cada entregador.','Financeiro':'Faturamento, custos, despesas e lucro estimado por período.','Preços e ajustes':'Preços de venda da loja, custos dos produtos e WhatsApp da empresa.'};
-function admin(){return`<div class="admhead"><div><div class="eyebrow" style="font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#b34700">Administração</div><h1 style="margin:2px 0 4px">${tab}</h1><p class="mu" style="margin:0 0 14px">${TABDESC[tab]}</p></div></div><div class="tabs">${TABS.map(t=>`<button class="${t===tab?'on':''}" onclick="tab='${t}';PF={};CF={};render()">${t}</button>`).join('')}<button class="s" onclick="sb.auth.signOut().then(()=>location.reload())">Sair</button></div>`+({'Painel':Painel,'Pedidos':Pedidos,'Venda no balcão':Portaria,'Entregadores':Entregadores,'Clientes':Clientes,'Marketing':Marketing,'Financeiro':Financeiro,'Estoque':Estoque,'Preços e ajustes':Config}[tab])()}
+const TABS=['Painel','Pedidos','Venda no balcão','Entregadores','Clientes','Lembretes','Marketing','Financeiro','Estoque','Preços e ajustes'];
+const TABDESC={'Painel':'Resumo do dia — vendas, pedidos pendentes e alertas que precisam da sua atenção.','Pedidos':'Todos os pedidos recebidos, com cliente, endereço, pagamento e entregador.','Venda no balcão':'Lançamento de vendas feitas na loja, para o cliente que busca pessoalmente.','Clientes':'Base de clientes e histórico de compras.','Lembretes':'Quem está perto de precisar de gás de novo, com mensagem pronta para avisar no WhatsApp.','Marketing':'Textos prontos de promoção e mensagens para divulgar no WhatsApp e nas redes.','Estoque':'Botijões cheios e vazios, entradas, saídas e contagem de inventário.','Entregadores':'Equipe de entrega, mapa ao vivo e acesso de cada entregador.','Financeiro':'Faturamento, custos, despesas e lucro estimado por período.','Preços e ajustes':'Preços de venda da loja, custos dos produtos e WhatsApp da empresa.'};
+function admin(){return`<div class="admhead"><div><div class="eyebrow" style="font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#b34700">Administração</div><h1 style="margin:2px 0 4px">${tab}</h1><p class="mu" style="margin:0 0 14px">${TABDESC[tab]}</p></div></div><div class="tabs">${TABS.map(t=>`<button class="${t===tab?'on':''}" onclick="tab='${t}';PF={};CF={};render()">${t}</button>`).join('')}<button class="s" onclick="sb.auth.signOut().then(()=>location.reload())">Sair</button></div>`+({'Painel':Painel,'Pedidos':Pedidos,'Venda no balcão':Portaria,'Entregadores':Entregadores,'Clientes':Clientes,'Lembretes':Lembretes,'Marketing':Marketing,'Financeiro':Financeiro,'Estoque':Estoque,'Preços e ajustes':Config}[tab])()}
 const today=()=>D.orders.filter(o=>day(o.ts)===day(Date.now()));
 const done=l=>l.filter(o=>o.status==='Entregue');
 function Painel(){const t=today(),d=done(t),now=new Date(),mo=done(D.orders).filter(o=>{const x=new Date(o.ts);return x.getMonth()===now.getMonth()&&x.getFullYear()===now.getFullYear()}),top={},st={};
@@ -174,6 +174,31 @@ function custs(){const m={};(D.customers||[]).forEach(c=>{m[dg(c.phone)||'id'+c.
   return{...c,n:c.os.length,tot:ok.reduce((s,o)=>s+o.total,0),iv,since:Math.floor((Date.now()-last)/864e5)}}).sort((a,b)=>String(a.name).localeCompare(String(b.name)))}
 function pedC(i){const c=CL[i];PF={id:c.reg?c.id:null,n:c.name,t:c.phone,a:c.addr,r:c.ref,o:c.notes};tab='Pedidos';render()}
 function editC(i){const c=CL[i];CF={id:c.reg?c.id:null,name:c.name,phone:c.phone,addr:c.addr,ref:c.ref,notes:c.notes};render()}
+/* ===== Lembretes de recompra (WhatsApp) ===== */
+const MES=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+const notifMk=()=>{D.notif=D.notif||{};const m=MES();if(D.notif.mes!==m){D.notif={mes:m,c:{}}};return D.notif.c};
+const foiAvisado=ph=>!!notifMk()[dg(ph)];
+function marcarAvisado(ph){notifMk()[dg(ph)]=Date.now();save()}
+function desmarcar(ph){delete notifMk()[dg(ph)];save();render()}
+const LMSG=()=>{const el=$('lmsg');return(el?el.value:LMSG_TXT)||'Olá, {nome}! Aqui é da Sávio Gás. Já faz um tempinho desde sua última compra — precisa de gás? Responda que a gente leva até você.'};
+function lembreteLista(){const el=$('lq'),q=(el?el.value:LQ_TXT||'').toLowerCase();
+ return custs().filter(c=>dg(c.phone)&&c.n>0)
+  .map(c=>({...c,due:c.n>=2&&c.since>=Math.max(7,c.iv-3)}))
+  .filter(c=>LF==='todos'||(LF==='vencidos'?c.due:c.due&&c.since<c.iv))
+  .filter(c=>q? (c.name+' '+c.phone).toLowerCase().includes(q):true)
+  .sort((a,b)=>b.since-a.since)}
+function Lembretes(){LQ=lembreteLista();const c=notifMk(),avisados=LQ.filter(x=>c[dg(x.phone)]).length;
+ return`<div class="card" style="margin-bottom:12px"><h3 style="margin-top:0">Mensagem do lembrete</h3><p class="mu">Use <b>{nome}</b> para o primeiro nome do cliente. Cada conversa abre no WhatsApp com a mensagem preenchida.</p><textarea id="lmsg" rows="3" oninput="LMSG_TXT=this.value">${E(LMSG())}</textarea>
+<div class="grid"><div><label>Mostrar</label><select id="lf" onchange="LF=this.value;render()">${[['vencendo','Perto do prazo'],['vencidos','Prazo já passou'],['todos','Todos que já compraram']].map(([k,n])=>`<option value="${k}" ${LF===k?'selected':''}>${n}</option>`).join('')}</select></div><div><label>Buscar cliente</label><input id="lq" value="${E(LQ_TXT||'')}" onchange="LQ_TXT=this.value;render()" placeholder="nome ou telefone"></div></div>
+<p class="mu" style="margin:0">${LQ.length} cliente(s) · ${avisados} já avisado(s) em ${new Date().toLocaleDateString('pt-BR',{month:'long'})}.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="g" onclick="openQueue()">Abrir fila no WhatsApp (${LQ.filter(x=>!c[dg(x.phone)]).length})</button><button class="s" onclick="limparAvisos()">Limpar avisos do mês</button></div></div>
+<div class="card"><h3 style="margin-top:0">Quem avisar</h3><div class="wrap"><table><tr><th>Cliente</th><th>Compras</th><th>Última</th><th>Intervalo</th><th>Ação</th></tr>${LQ.map((x,i)=>{const av=c[dg(x.phone)];return`<tr><td><b>${E(x.name)}</b><br><span class="mu">${E(x.phone)}</span></td><td>${x.n}</td><td>há ${x.since} dia(s)${x.due?' <span class="badge b4">lembrar</span>':''}</td><td class="mu">a cada ~${x.iv} dias</td><td>${av?'<span class="badge b5">avisado</span> <button class="sm s" onclick="desmarcar(\''+x.phone+'\')">Desfazer</button>':'<button class="sm g" onclick="waL('+i+')">WhatsApp</button>'}</td></tr>`}).join('')||'<tr><td colspan=5 class="mu">Nenhum cliente nessa lista.</td></tr>'}</table></div>
+<p class="mu">Só avise quem já comprou e aceita receber mensagens. Se o cliente pedir para não receber, use "Desfazer" e não envie de novo.</p></div>`}
+function waL(i){const x=LQ[i];if(!x)return;const msg=LMSG().replace(/\{nome\}/g,String(x.name||'').split(' ')[0]);wa(x.phone,msg);marcarAvisado(x.phone);render()}
+function openQueue(){const c=notifMk(),fila=LQ.filter(x=>!c[dg(x.phone)]);if(!fila.length){toast('Todos já foram avisados neste mês.');return}
+ if(!confirm('Vamos abrir '+fila.length+' conversa(s) do WhatsApp, uma após a outra. O navegador pode bloquear várias janelas; se acontecer, permita pop-ups para este site. Continuar?'))return;
+ fila.forEach((x,k)=>setTimeout(()=>{const msg=LMSG().replace(/\{nome\}/g,String(x.name||'').split(' ')[0]);wa(x.phone,msg);marcarAvisado(x.phone);if(k===fila.length-1)render()},k*900))}
+function limparAvisos(){ask('Limpar os avisos deste mês? Todos os clientes voltam para a fila.',()=>{D.notif={mes:MES(),c:{}};save();render()})}
 function waC(i){const c=CL[i];wa(c.phone,'Olá, '+String(c.name).split(' ')[0]+'! Aqui é da Sávio Gás.'+(c.n&&c.since>=7?' Já faz '+c.since+' dias da sua última compra. Quer que a gente leve um botijão hoje?':' Como podemos ajudar?'))}
 function waCm(i){wa(CL[i].phone,v('cm'))}
 async function saveC(){const r={name:cl(v('kn')),phone:cl(v('kt')),addr:cl(v('ka')),ref:cl(v('kr')),notes:cl(v('ko'))};
