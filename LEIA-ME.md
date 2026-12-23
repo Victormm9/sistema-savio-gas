@@ -130,3 +130,14 @@ O servidor de desenhos do OpenStreetMap passou a **bloquear o mapa** (imagem 403
 - **Cache atualizado** (`sw.js` virou `savio-estatico-v2` e arquivos JS/CSS agora são sempre buscados atualizados primeiro), para o navegador não ficar preso na versão antiga do mapa depois da publicação.
 
 Se depois de publicar o mapa mostrar as ruas mas nenhum entregador, o entregador precisa abrir `#entregador` e tocar em **“Compartilhar localização”** (permitindo o acesso à localização) — a bolinha dele aparece no mapa em segundos.
+
+## Correção (v7) — "Não foi possível registrar o pedido"
+Esse aviso surgia quando a função `create_order` do Supabase devolvia erro — e o código **escondia o motivo**. Causas prováveis: (1) a trava do servidor (`supabase-seguranca.sql`) recusando endereço sem o nome “Jaraguá do Sul” escrito (o CEP conferia, mas o texto do endereço, digitado na mão, não tinha a cidade); (2) falha passageira de internet/banco; (3) erro de permissão/função no Supabase.
+Correções: o endereço salvo agora é **completado automaticamente com “— Jaraguá do Sul/SC”** quando o CEP confere a cidade (na busca de CEP e na confirmação); o registro **tenta de novo uma vez** após 1 segundo em falha passageira; e o aviso passa a mostrar o **detalhe/código do erro** (“detalhe p/ a loja: …”) — se a recusa for da trava de região, a mensagem explica isso ao cliente. O detalhe completo também vai para o console do navegador (`[pedido] erro ao registrar`).
+
+## Melhoria (v8) — identificar pela rua (sem CEP)
+Para quem não sabe o CEP: no formulário, a pessoa digita **rua e número** e toca em **“🔎 Não sei meu CEP — identificar pela rua”** (ou só confirma o pedido) que o site:
+1. Busca a rua **direcionada a Jaraguá do Sul/SC** (serviço de geocodificação gratuito da comunidade OpenStreetMap); se encontrar, preenche endereço normalizado (rua, número, bairro, Jaraguá do Sul/SC) e o CEP, mostra o aviso verde e libera o pedido.
+2. Se não encontrar em Jaraguá, faz uma busca ampla: achando a rua em **outra cidade**, bloqueia mostrando a cidade detectada (“Detectamos Blumenau/SC…”).
+3. Se a busca falhar (sem internet, por exemplo), usa uma **lista de bairros bem característicos** de Jaraguá do Sul (Ilha da Figueira, Czerniewicz, Vila Baependi, etc.) — se o bairro escrito for um deles, libera completando a cidade no endereço.
+A identificação também roda automaticamente na confirmação quando o CEP está vazio ou incompleto. O endereço identificado já vai com “Jaraguá do Sul/SC”, então passa também na trava do servidor, se ela estiver ativa.

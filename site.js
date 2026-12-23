@@ -95,7 +95,7 @@ function areaMsgShow(ok,cidade,uf,semInfo){
  if(m.dataset&&m.dataset.st==='1'){m.innerHTML='';return} /* pedido lançado pela equipe (telefone/balcão): não bloqueia */
  if(ok){m.innerHTML='<div class="areaok" role="status"><span class="areaic">✓</span><span><b>Entregamos em Jaraguá do Sul/SC.</b> Pode confirmar o pedido.</span></div>';if(b)b.disabled=false;return}
  const det=(cidade||uf)?'Detectamos <b>'+E([cidade,uf].filter(Boolean).join('/'))+'</b>. ':'';
- m.innerHTML='<div class="areablock" role="alert"><span class="areaic">!</span><span><b>Não entregamos nessa região.</b><br>'+(semInfo?'Informe o CEP do endereço de entrega para verificarmos a região. ':det+'Confira o CEP e o endereço. ')+'A Sávio Gás entrega somente em <b>Jaraguá do Sul/SC</b>.</span></div>';
+ m.innerHTML='<div class="areablock" role="alert"><span class="areaic">!</span><span><b>Não entregamos nessa região.</b><br>'+(semInfo?'Informe o CEP <b>ou a rua e o número</b> (botão “Identificar pela rua”) para verificarmos a região. ':det+'Confira o CEP e o endereço. ')+'A Sávio Gás entrega somente em <b>Jaraguá do Sul/SC</b>.</span></div>';
  if(b)b.disabled=true}
 function limparArea(){AREA=null;const m=$('areaMsg');if(m)m.innerHTML='';const b=$('btnPedir');if(b)b.disabled=false}
 function checarAreaTexto(txt){
@@ -104,7 +104,7 @@ function checarAreaTexto(txt){
  const mm=String(txt||'').match(/([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ .'-]{1,40}?)\s*\/\s*([A-Za-z]{2})\b/);
  if(mm)return{ok:false,cidade:mm[1].trim(),uf:mm[2].toUpperCase()};
  return null}
-async function buscarCep(silencioso){const el=$('fcep');if(!el)return false;const cep=dg(el.value);if(cep.length!==8){if(!silencioso)toast('Digite um CEP com 8 números');return false}if(!silencioso)toast('Buscando CEP…');try{const r=await fetch('https://viacep.com.br/ws/'+cep+'/json/');const j=await r.json();if(j.erro)throw 0;const cidade=j.localidade||'',uf=(j.uf||'').toUpperCase();AREA={cep,cidade,uf,ok:normSl(cidade)===CIDADE_OK&&uf===UF_OK};const a=$('fa');const end=[j.logradouro,j.bairro,cidade?cidade+'/'+uf:''].filter(Boolean).join(' — ');if(a)a.value=end+(a.value&&!a.value.includes(end)?' · '+a.value:'');areaMsgShow(AREA.ok,cidade,uf,false);if(!silencioso)toast(AREA.ok?'Endereço preenchido. Confira número e complemento.':'Não entregamos nessa região (detectado: '+cidade+'/'+uf+').');return true}catch(e){AREA=null;if(!silencioso)toast('Não consegui buscar o CEP. Digite o endereço completo.');return false}}
+async function buscarCep(silencioso){const el=$('fcep');if(!el)return false;const cep=dg(el.value);if(cep.length!==8){if(!silencioso)toast('Digite um CEP com 8 números');return false}if(!silencioso)toast('Buscando CEP…');try{const r=await fetch('https://viacep.com.br/ws/'+cep+'/json/');const j=await r.json();if(j.erro)throw 0;const cidade=j.localidade||'',uf=(j.uf||'').toUpperCase();AREA={cep,cidade,uf,ok:normSl(cidade)===CIDADE_OK&&uf===UF_OK};const a=$('fa');const end=[j.logradouro,j.bairro,cidade?cidade+'/'+uf:''].filter(Boolean).join(' — ');if(a){a.value=end+(a.value&&!a.value.includes(end)?' · '+a.value:'');if(AREA.ok&&!normSl(a.value).includes(CIDADE_OK))a.value=a.value+' — Jaraguá do Sul/SC'}areaMsgShow(AREA.ok,cidade,uf,false);if(!silencioso)toast(AREA.ok?'Endereço preenchido. Confira número e complemento.':'Não entregamos nessa região (detectado: '+cidade+'/'+uf+').');return true}catch(e){AREA=null;if(!silencioso)toast('Não consegui buscar o CEP. Digite o endereço completo.');return false}}
 async function verificarArea(st){
  if(st)return true; /* equipe (telefone/balcão) não é bloqueada */
  const cepEl=$('fcep'),cep=cepEl?dg(cepEl.value):'';
@@ -112,10 +112,58 @@ async function verificarArea(st){
   if(!(AREA&&AREA.cep===cep))await buscarCep(1);
   if(AREA&&AREA.cep===cep){areaMsgShow(AREA.ok,AREA.cidade,AREA.uf,false);return AREA.ok}
   areaMsgShow(false,'','',true);return false}
- if(cep.length>0){areaMsgShow(false,'','',true);return false}
- const c=checarAreaTexto($('fa')?$('fa').value:'');
+ const txt0=$('fa')?$('fa').value:'';
+ if(cep.length>0&&cep.length<8){const idr=await identificarPorEndereco(txt0);if(idr!==null)return idr;areaMsgShow(false,'','',true);return false}
+ const c=checarAreaTexto(txt0);
  if(c){areaMsgShow(c.ok,c.cidade,c.uf,false);return c.ok}
+ const idr=await identificarPorEndereco(txt0);
+ if(idr!==null)return idr;
  areaMsgShow(false,'','',true);return false}
+/* Bairros bem característicos de Jaraguá do Sul/SC (reserva quando a busca pela rua falha) */
+const BAIRROS_JS=['ilha da figueira','czerniewicz','jaragua esquerdo','jaragua 84','barra do rio molha','barra do rio cerro','rio da luz','tres rios do norte','tifa martins','vila baependi','vila lalau','vila lenzi','chico de paulo','nereu ramos','parque malwee','nova brasilia','morro do amaral','agua verde','aguas claras'];
+function bairroJaragua(txt){const t=normSl(txt);return BAIRROS_JS.find(b=>t.includes(b))||null}
+async function _geoBusca(q){
+ try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&countrycodes=br&q='+encodeURIComponent(q));
+  if(!r.ok)return null;const j=await r.json();return (Array.isArray(j)&&j[0])||null}catch(e){return null}}
+/* Identifica a cidade pelo NOME DA RUA (quem nao sabe o CEP).
+   Retorna true (Jaraguá), false (outra cidade detectada) ou null (nao deu p/ identificar). */
+async function identificarPorEndereco(txt){
+ const original=String(txt||'').trim();if(original.length<6)return null;
+ /* 1) busca a rua ja direcionada a Jaraguá do Sul */
+ let hit=await _geoBusca(original+', Jaraguá do Sul, SC');
+ const cidadeDe=h=>{const a=(h&&h.address)||{};return a.city||a.town||a.village||a.municipality||''};
+ if(hit&&normSl(cidadeDe(hit))===CIDADE_OK){
+  const a=hit.address||{},num=(original.match(/\b(\d{1,6})\b/)||[])[1]||a.house_number||'';
+  const rua=a.road?(num&&!String(a.road).includes(num)?String(a.road).replace(/,$/,'')+', '+num:String(a.road)):'';
+  const end=[rua,a.suburb,'Jaraguá do Sul/SC'].filter((x,i,arr)=>x&&arr.indexOf(x)===i).join(' — ');
+  const fa=$('fa');if(fa&&end)fa.value=end;
+  const cepEl=$('fcep');if(cepEl&&a.postcode)cepEl.value=a.postcode;
+  AREA={cep:dg(a.postcode||''),cidade:'Jaraguá do Sul',uf:UF_OK,ok:true,via:'rua'};
+  areaMsgShow(true,'Jaraguá do Sul',UF_OK,false);
+  toast('✓ Identificamos pela rua: '+end+' — confira e confirme.');
+  return true}
+ /* 2) nao achou em Jaraguá: busca ampla p/ detectar outra cidade */
+ if(!hit){const ampla=await _geoBusca(original+', Brasil');
+  const cid=cidadeDe(ampla);
+  if(ampla&&cid&&normSl(cid)!==CIDADE_OK){const uf=((ampla.address||{}).state_code||'').toUpperCase();
+   AREA={cep:'',cidade:cid,uf,ok:false,via:'rua'};areaMsgShow(false,cid,uf,false);return false}
+  if(ampla&&cid&&normSl(cid)===CIDADE_OK){hit=ampla; /* achou em Jaraguá mesmo na busca ampla: cai no sucesso abaixo */
+   const a=hit.address||{},fa=$('fa');
+   const end=[a.road,a.house_number,a.suburb,'Jaraguá do Sul/SC'].filter(Boolean).join(' — ');
+   if(fa&&end)fa.value=end;const cepEl=$('fcep');if(cepEl&&a.postcode)cepEl.value=a.postcode;
+   AREA={cep:dg(a.postcode||''),cidade:'Jaraguá do Sul',uf:UF_OK,ok:true,via:'rua'};areaMsgShow(true,'Jaraguá do Sul',UF_OK,false);return true}}
+ /* 3) reserva: bairro bem característico de Jaraguá escrito no endereco */
+ const b=bairroJaragua(original);
+ if(b){AREA={cep:'',cidade:'Jaraguá do Sul',uf:UF_OK,ok:true,via:'bairro'};areaMsgShow(true,'Jaraguá do Sul',UF_OK,false);
+  const fa=$('fa');if(fa&&!normSl(fa.value).includes(CIDADE_OK))fa.value=fa.value+' — Jaraguá do Sul/SC';
+  toast('✓ Identificamos pelo bairro ('+b+') que é de Jaraguá do Sul. Confira o endereço.');return true}
+ return null}
+async function identificarPelaRua(){const fa=$('fa');const txt=fa?fa.value.trim():'';
+ if(txt.length<6){toast('Digite a rua e o número (ex.: Rua XV de Novembro, 255) e toque de novo');if(fa)fa.focus();return}
+ AREA=null;const r=await identificarPorEndereco(txt);
+ if(r===true)return;
+ if(r===false){toast('Não entregamos nessa região — confira o endereço');return}
+ areaMsgShow(false,'','',true);toast('Não consegui identificar a rua. Confira se escreveu o nome completo ou informe o CEP.')}
 function usarLocalizacao(){if(!navigator.geolocation){toast('Este aparelho não tem GPS.');return}toast('Obtendo sua localização…');navigator.geolocation.getCurrentPosition(async pos=>{try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+pos.coords.latitude+'&lon='+pos.coords.longitude);const j=await r.json();const a=j.address||{};const cidade=a.city||a.town||a.village||a.municipality||'',uf=(a.state_code||'').toUpperCase();const rua=[a.road,a.house_number].filter(Boolean).join(', ');const end=[rua,a.suburb,cidade?(cidade+(uf?'/'+uf:'')):''].filter(Boolean).join(' — ');const fa=$('fa');if(fa&&end)fa.value=end;if(cidade){AREA={cep:'',cidade,uf,ok:normSl(cidade)===CIDADE_OK&&(!uf||uf===UF_OK)};areaMsgShow(AREA.ok,cidade,uf,false)}toast(end?(AREA&&!AREA.ok?'Não entregamos nessa região (detectado: '+cidade+(uf?'/'+uf:'')+').':'Localização preenchida. Confira o endereço.'):'Localização obtida, mas sem endereço. Digite-o abaixo.')}catch(e){toast('Não consegui converter o GPS em endereço. Digite-o abaixo.')}},()=>toast('Permita a localização ou digite o endereço.'),{enableHighAccuracy:false,timeout:10000})}
 async function loadLeaflet(){if(window.L)return true;if(loadLeaflet._p)return loadLeaflet._p;loadLeaflet._p=new Promise(res=>{const css=document.createElement('link');css.rel='stylesheet';css.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';sc.onload=()=>res(true);sc.onerror=()=>res(false);document.head.appendChild(sc)});return loadLeaflet._p}
 function cartAdd(id,q){if(!D.prods.some(p=>p.id===id))return;q=Math.max(1,Math.floor(+q||1));const i=CART.find(c=>c.id===id);if(i)i.q=Math.min(20,i.q+q);else CART.push({id,q:Math.min(20,q)});cartDraw()}
@@ -144,9 +192,10 @@ const FORM=st=>`<div class="card orderform">
 <label for="fcep">CEP</label><div class="cepw"><input id="fcep" inputmode="numeric" autocomplete="postal-code" placeholder="89200-000" maxlength="9" oninput="limparArea()"><button type="button" class="s" onclick="buscarCep()">Buscar CEP</button></div>
 <label for="fa">Endereço de entrega</label><input id="fa" autocomplete="street-address" placeholder="Rua, número, bairro — Jaraguá do Sul/SC" value="${E(PF.a)}" oninput="limparArea()">
 <button type="button" class="btn ghost sm" onclick="usarLocalizacao()">Usar minha localização (GPS)</button>
+<button type="button" class="btn ghost sm" onclick="identificarPelaRua()">🔎 Não sei meu CEP — identificar pela rua</button>
 ${ADDRS.length&&!st?`<label for="fsaved">Endereço salvo</label><select id="fsaved" onchange="usarEnderecoSalvo(this.value)"><option value="">Escolher um endereço já usado…</option>${ADDRS.map((a,i)=>`<option value="${i}">${E(a.a)}</option>`).join('')}</select>`:''}
 <div id="areaMsg" data-st="${st}"></div>
-<p class="mu areahint">Entregamos somente em <b>Jaraguá do Sul/SC</b>. Informe o CEP: se for de outra cidade, o pedido é bloqueado aqui mesmo.</p>
+<p class="mu areahint">Entregamos somente em <b>Jaraguá do Sul/SC</b>. Informe o CEP — ou, se não souber, digite rua e número e toque em <b>“identificar pela rua”</b>. Se for de outra cidade, o pedido é bloqueado aqui mesmo.</p>
 <label for="fr">Ponto de referência (opcional)</label><input id="fr" placeholder="Ex.: casa azul, perto da padaria" value="${E(PF.r)}">
 <label for="fo">Observações (opcional)</label><input id="fo" placeholder="Ex.: portão lateral, interfone" value="${E(PF.o||'')}"></fieldset>
 <fieldset><legend>4 · Pagamento na entrega</legend>
@@ -197,7 +246,7 @@ async function doLogin(){const {data,error}=await sb.auth.signInWithPassword({em
 async function afterAuth(se){ME=se?se.user:null;STAFF=false;if(!ME){render();return}STAFF=(await sb.rpc('is_admin')).data===true;ATEND=!STAFF&&!!ME&&((D.info&&String(D.info.atend||'').toLowerCase().split(/[,;\s]+/).filter(Boolean).includes(String(ME.email||'').toLowerCase())));if(ATEND&&view==='admin'&&!['Pedidos','Clientes','Estoque'].includes(tab))tab='Pedidos';await loadAll();syncCat();sub();if(!STAFF&&MYC&&view==='admin'){view='entregador';location.hash='entregador'}render()}
 async function addC(){if(!v('cn')||!v('ce')||D.couriers.length>=5){toast('Informe nome e e-mail (máximo 5 entregadores)');return}await sb.from('couriers').insert({n:v('cn'),tel:v('ct'),email:v('ce').toLowerCase()});await loadAll();render()}
 async function delC(id){ask('Remover entregador?',async()=>{await sb.from('couriers').delete().eq('id',id);await loadAll();render()})}
-async function pedir(st){const n=cl(v('fn')),t=cl(v('ft')),a=cl(v('fa'));let r=cl(v('fr'));try{const obs=cl(v('fo'));if(obs&&!st)r=(r?r+' · ':'')+'Obs.: '+obs}catch(e){}const pay=v('fy'),ch=pay==='Dinheiro'?(+v('fc')||0):0;
+async function pedir(st){const n=cl(v('fn')),t=cl(v('ft'));let a=cl(v('fa'));let r=cl(v('fr'));try{const obs=cl(v('fo'));if(obs&&!st)r=(r?r+' · ':'')+'Obs.: '+obs}catch(e){}const pay=v('fy'),ch=pay==='Dinheiro'?(+v('fc')||0):0;
  const warn=m=>{$('msg').innerHTML='<div class="warn">'+m+'</div>'};
  if(n.length<2||dg(t).length<10||a.length<6){warn('Preencha nome, telefone válido e endereço.');return}
  const items=CART.filter(i=>D.prods.some(p=>p.id===i.id)&&i.q>=1&&i.q<=20).map(i=>({id:i.id,q:i.q,x:prod(i.id)}));
@@ -205,15 +254,20 @@ async function pedir(st){const n=cl(v('fn')),t=cl(v('ft')),a=cl(v('fa'));let r=c
  if(!sb){warn('Sistema não configurado.');return}
  const tot=items.reduce((s,i)=>s+i.x.p*i.q,0);if(ch>0&&ch<tot){warn('O valor do troco deve ser maior ou igual ao total ('+R(tot)+').');return}
  if(!st){const cons=$('fconsent');if(cons&&!cons.checked){warn('Para confirmar, marque a autorização de uso dos dados (nome, telefone e endereço) na etapa 4 — ou fale com a gente no WhatsApp.');cons.focus();return}}
- if(!st){const areaOk=await verificarArea(0);if(!areaOk){warn('🚫 <b>Não entregamos nessa região.</b> Atendemos somente Jaraguá do Sul/SC — confira o CEP e o endereço de entrega.');const am=$('areaMsg');if(am)am.scrollIntoView({behavior:'smooth',block:'center'});const fc=$('fcep');if(fc)fc.focus();return}}
+ if(!st){const areaOk=await verificarArea(0);if(!areaOk){warn('🚫 <b>Não entregamos nessa região.</b> Atendemos somente Jaraguá do Sul/SC — confira o CEP e o endereço de entrega.');const am=$('areaMsg');if(am)am.scrollIntoView({behavior:'smooth',block:'center'});const fc=$('fcep');if(fc)fc.focus();return}
+   if(AREA&&AREA.ok&&!normSl(a).includes(CIDADE_OK))a=a+' — Jaraguá do Sul/SC';}
  const w=st?null:window.open('about:blank','_blank'),ref=(items.length>1?('[ENTREGAR JUNTO · '+items.length+' itens] '+r).trim():r)+((()=>{try{const c=cl(v('fcupom')||'');return c?' · Cupom promocional: '+c:''}catch(e){return ''}})()),ids=[];let error=null;
  for(let k=0;k<items.length;k++){const i=items[k],c=k===0?ch:0;let rr;
   if(st)rr=await sb.from('orders').insert({name:n,phone:t,addr:a,ref:ref||null,notes:cl(v('fo'))||null,customer_id:PF.id||null,pid:i.id,qty:i.q,total:i.x.p*i.q,pay,troco:c}).select('id').single();
-  else rr=await sb.rpc('create_order',{p_name:n,p_phone:t,p_addr:a,p_pid:i.id,p_qty:i.q,p_pay:pay,p_change:c,p_ref:ref||null});
+  else{rr=await sb.rpc('create_order',{p_name:n,p_phone:t,p_addr:a,p_pid:i.id,p_qty:i.q,p_pay:pay,p_change:c,p_ref:ref||null});
+   if(rr.error){await new Promise(res=>setTimeout(res,900));const rr2=await sb.rpc('create_order',{p_name:n,p_phone:t,p_addr:a,p_pid:i.id,p_qty:i.q,p_pay:pay,p_change:c,p_ref:ref||null});if(!rr2.error)rr=rr2}}
   if(rr.error){error=rr.error;break}ids.push(st?(rr.data&&rr.data.id):rr.data)}
  if(error){if(w)w.close();
   if(ids.length){CART=[];cartDraw();warn('Só parte do pedido foi registrada (#'+ids.join(', #')+'). Chame no WhatsApp (47) 98494-2485 para completar os itens que faltaram.')}
-  else warn('Não foi possível registrar o pedido. Tente de novo ou chame no WhatsApp.');return}
+  else{console.error('[pedido] erro ao registrar (create_order):',error);
+   const em=String((error&&(error.message||error.code))||'erro desconhecido');
+   if(/jaragua|não entregamos|nao entregamos/i.test(em))warn('🚫 <b>Não entregamos nessa região.</b> O sistema conferiu o endereço e ele não é de Jaraguá do Sul/SC. Confira o CEP e o endereço ou chame no WhatsApp.');
+   else warn('Não foi possível registrar o pedido agora. Tente de novo em alguns segundos ou chame no WhatsApp. <span class="mu">(detalhe p/ a loja: '+E(em.slice(0,90))+')</span>')}return}
  if(!st){saveLast({n,t,a,r,pay,cep:($('fcep')?dg($('fcep').value):''),pid:items[0].id,q:items[0].q,items:items.map(i=>({id:i.id,q:i.q}))});saveAddr({cep:($('fcep')?dg($('fcep').value):''),a,r});evTrack('purchase',{value:tot,currency:'BRL'})}
  const idt='#'+ids.join(' e #');
  if(w)w.location='https://wa.me/'+D.phone.replace(/\D/g,'')+'?text='+encodeURIComponent(`*Pedido ${idt}*\nCliente: ${n}\nTel: ${t}\nEndereço: ${a}${r?'\nReferência: '+r:''}\n${items.map(i=>'• '+i.q+'x '+i.x.n).join('\n')}\nTotal: ${R(tot)}\nCupom: ${(()=>{try{return cl(v('fcupom')||'')||'—'}catch(e){return '—'}})()}\nPagamento: ${pay}${ch?' (troco para '+R(ch)+')':''}`);
