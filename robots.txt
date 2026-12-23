@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /#admin
+Disallow: /#entregador
+
+Sitemap: https://saviogas.victrmonteiro64.workers.dev/sitemap.xml

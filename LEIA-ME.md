@@ -53,3 +53,80 @@ Teste feito antes da entrega: loja e produtos carregam com preços atuais, “Ad
 - **Barra superior** com horário e telefones clicáveis em todas as páginas públicas.
 
 Teste v2: logo visível no cabeçalho e no hero; trocar Troca↔Completo e a quantidade atualiza o total; “Pedir agora” soma certo no carrinho (ex.: 2× P13 completo = R$ 708,00); painel admin abre sem erros.
+
+## Atualização (v3) — bloqueio por região + painel profissional
+
+### 1. “Não entregamos nessa região” (fora de Jaraguá do Sul)
+- Ao buscar o CEP (ViaCEP), o site confere a **cidade/UF**: se não for **Jaraguá do Sul/SC**, aparece um aviso vermelho grande no formulário — *“Não entregamos nessa região. Detectamos Blumenau/SC. A Sávio Gás entrega somente em Jaraguá do Sul/SC.”* — e o botão **Confirmar pedido** fica desabilitado.
+- Se o cliente não informar o CEP, o endereço digitado é conferido (ex.: “Pomerode/SC” bloqueia; “Jaraguá do Sul/SC” libera). Sem CEP e sem cidade no endereço, o site pede o CEP para conferir — assim ninguém fecha pedido de longe “por omissão”.
+- O botão **GPS** também passou a conferir a cidade detectada.
+- A conferência é refeita no momento de confirmar (antes de abrir o WhatsApp e antes de gravar o pedido), então trocar o CEP/endereço depois do aviso não libera o pedido.
+- Pedidos lançados **pela equipe no painel (telefone/balcão) não são bloqueados** — é você quem decide nesses casos.
+- **Regra atual: somente o município de Jaraguá do Sul/SC** (cidades vizinhas como Guaramirim são bloqueadas). Se um dia você atender outra cidade, avise para incluir — é um ajuste rápido.
+- Limitação técnica honesta: essa trava roda no navegador (site estático). Um cliente mal-intencionado com conhecimento técnico conseguiria burlar o JavaScript. Para bloquear 100% no servidor, seria preciso validar a cidade dentro da função `create_order` no Supabase — se quiser, faço essa etapa com você.
+
+### 2. Painel administrativo reorganizado (arquivo novo: `admin.css`)
+- **Menu lateral profissional:** logo da empresa, seu e-mail logado, ícones desenhados (sem emojis), grupos (Hoje · Clientes · Gestão · Ajustes) e **contador de pedidos aguardando atendimento** ao lado de “Pedidos”. No rodapé do menu: status aberto/fechado e horários.
+- **Topo de cada página:** data do dia, título + descrição da seção e botões **Ver loja · Atualizar · Sair** sempre visíveis.
+- **Painel (resumo do dia):** cartões principais com contexto (ticket médio, sem entregador, entregadores ao vivo), atalhos rápidos (novo pedido, venda no balcão, mapa, exportar CSV), alertas em lista clicável com contador, “Hoje por status” e “Mais vendidos” com barrinhas de comparação e tabela de últimos pedidos com cabeçalho.
+- **Pedidos:** filtros por status viraram **botões com contagem** (Todos, Novo pedido, Saiu para entrega…) + busca; tabela com cabeçalho fixo.
+- **Preços e ajustes:** reorganizado em 2 seções — “1 · Loja e WhatsApp” e “2 · Preços de venda e custos” (preço e custo lado a lado numa tabela só, um botão de salvar).
+- **Demais abas** (Estoque, Clientes, Financeiro, Entregadores, Marketing, Venda no balcão): mesmo visual aplicado — tabelas com cabeçalho fixo e destaque ao passar o mouse, títulos de seção padronizados, cartões de indicadores alinhados. Login ganhou a logo da empresa.
+- **Não mudou:** nenhuma função, campo ou cálculo foi removido/renomeado — pedidos, estoque, financeiro, mapa e entregador continuam iguais por dentro. O painel do entregador (`#entregador`) e o `app.html` não foram alterados.
+
+Arquivos desta versão: os mesmos da v2 + **`admin.css`** (novo). O `index.html` só ganhou a linha chamando esse CSS.
+
+## Atualização (v4) — pacote profissional + Marketing turbinado
+
+> **Não inclui** (de propósito, conforme pedido): domínio próprio e taxa de entrega por bairro. O endereço continua o atual (`*.workers.dev`).
+
+### Segurança e confiança
+- **`supabase-seguranca.sql` (novo)** — script para colar uma única vez no SQL Editor do Supabase: cria uma trava no banco que recusa pedido com endereço fora de Jaraguá do Sul/SC (pedidos da equipe logada como admin não são bloqueados). Inclui como desfazer e como liberar outra cidade no futuro. Não é aplicado automaticamente — precisa rodar o script.
+- **Página de Privacidade (LGPD)** em `#privacidade` (link no rodapé da loja): o que é coletado, finalidade, compartilhamento, retenção e direitos do cliente. O formulário de pedido ganhou uma **caixinha de autorização** (etapa 4) que precisa ser marcada para confirmar — com link para a política.
+- **Atendente com acesso limitado**: em *Preços e ajustes*, campo “E-mails de atendentes” — quem estiver na lista vê no painel só **Pedidos, Clientes e Estoque** (sem Financeiro e sem custos). A conta dele precisa existir no Supabase como as demais.
+- **Auditoria leve**: mudanças de status/entregador, preços/custos, dados da loja e despesas são registradas (quem fez, quando) e aparecem em *Financeiro → Atividade recente* (últimos 200 eventos).
+
+### Operação do painel
+- **Alerta sonoro de novo pedido** (botão em *Preços e ajustes*, liga/desliga; pede permissão de notificação do navegador).
+- Ao mudar status para *Saiu para entrega / Entregue / Cancelado*, o painel pergunta: **alterar e avisar o cliente no WhatsApp** (mensagem automática com o status), só alterar, ou cancelar.
+- Botão **Imprimir** em cada pedido (abre folha pronta para imprimir: cliente, endereço, itens, pagamento/troco e total).
+- **Backups no Financeiro:** além do faturamento, agora há *Exportar TODOS os pedidos (CSV completo)* e *Backup completo (JSON)* — guarde o arquivo do backup em local seguro.
+
+### Cliente
+- **Rastrear pedido** em `#rastreio/<número>` (link aparece na confirmação do pedido e no rodapé): linha do tempo das etapas até “Entregue”. Observação: a consulta pública depende das regras (RLS) do Supabase — se o banco não liberar leitura pública, a página mostra a orientação de chamar no WhatsApp (aí vale liberar uma função de consulta só com número+telefone; posso fazer se quiser). Na mesma página: botões de **avaliação** (link do Google configurável em *Preços e ajustes* + alternativa pelo WhatsApp).
+- **Endereços salvos no aparelho**: os últimos endereços usados aparecem para escolher no formulário (complementa o “pedir de novo”).
+- **Cupom no pedido**: campo na etapa 4; o código vai anotado no pedido/WhatsApp para a equipe aplicar o combinado (o desconto em si não é calculado no site, pois o total é calculado pelo servidor).
+- **Google Analytics 4 (opcional)**: basta colar o ID `G-XXXX` em *Preços e ajustes* para medir visitas, cliques de WhatsApp e compras confirmadas. Vazio = nada é medido.
+
+### Marketing (remodelado)
+- **6 modelos de texto** por produto/ocasião/preço/cupom: WhatsApp direto, WhatsApp completo, Status, Instagram/Facebook, Stories e post estilo Google — cada um com **Copiar, WhatsApp e Compartilhar**.
+- Novas ocasiões (Black Friday, Aniversário da loja, Cliente sumido, Feriado…) e campo de **cupom para divulgar**.
+- **Segmentação de clientes**: Todos, Frequentes (3+ compras), Sumidos (30+ dias) e Novos, com contagem; botões para **copiar os telefones** (lista de transmissão) e **baixar contatos em CSV**.
+- **Rascunhos de campanha salvos** no aparelho (salvar, reutilizar, excluir mensagens).
+
+### Arquivos técnicos
+- **`sw.js`** criado (era referenciado pelo app da equipe e não existia no pacote).
+- **`robots.txt` e `sitemap.xml`** (com a URL atual), **`wrangler.toml`** de exemplo para publicar no Cloudflare, **imagem de compartilhamento `img/og.jpg`** (1200×630) ligada nas tags Open Graph/Twitter, e preconnect com o Supabase.
+
+Arquivos da v4 = v3 + `sw.js`, `robots.txt`, `sitemap.xml`, `wrangler.toml`, `supabase-seguranca.sql`, `img/og.jpg`. Testes feitos: sintaxe JS, remoção zero de funções/campos da v3, e no navegador — Marketing gera os 6 textos com cupom, Financeiro mostra backup/auditoria, Privacidade e Rastreio abrem, pedido sem autorização é barrado e pedido de fora de Jaraguá continua bloqueado.
+
+## Atualização (v5) — mapa dos entregadores corrigido
+
+**O problema:** no painel, o sistema só buscava a localização do usuário logado (o entregador). Como quem abre o painel é o administrador — que não é entregador — **nenhuma posição era carregada e o mapa ficava sempre vazio**, mesmo com entregadores compartilhando a localização. O mesmo erro existia no `app.js` da equipe (lá a busca de `loc` ainda estava ligada na consulta errada).
+
+**A correção:**
+- O administrador agora carrega a posição de **todos** os entregadores; o entregador continua vendo só a própria (sem expor a dos colegas).
+- O mapa **não é mais destruído e recriado** a cada atualização em tempo real: a mesma instância é reutilizada e só os marcadores são atualizados — sem piscar, sem perder zoom/posição, e a posição se move sozinha quando o entregador anda (a tela já escutava a tabela `loc` em tempo real).
+- Marcadores novos: bolinha **verde pulsante = ao vivo** (últimos 3 min) e **cinza = última posição conhecida**, com nome ao passar o mouse. Clique abre um cartão com status, horário da atualização, entregas ativas, telefone e link para o Google Maps.
+- Se o servidor de mapas (OpenStreetMap) falhar, troca automaticamente para o provedor reserva (OSM França) e avisa na tela em vez de mostrar um mapa cinza em silêncio.
+- Botão **“↻ Recarregar posições”** no topo do mapa e, em cada cartão da equipe, botão **“📍 Ver no mapa”** que voa até o entregador e abre os detalhes. O cartão da equipe também mostra o horário exato da última atualização.
+- Coordenadas inválidas são ignoradas (não quebram o desenho), e o mapa enquadra automaticamente todos os entregadores na primeira abertura.
+
+Testado no navegador com posições simuladas em Jaraguá do Sul: marcadores verde/cinza corretos, popup abre, posição atualiza sem recriar o mapa e o `app.js` da equipe também desenha o marcador.
+
+## Correção (v6) — mapa com "Access blocked" (403)
+O servidor de desenhos do OpenStreetMap passou a **bloquear o mapa** (imagem 403 “Access blocked — tile usage policy”) para este app. Como esse aviso carrega como imagem, o mecanismo de troca automática nunca disparava. Correção:
+- Provedor principal de mapas trocado para **Esri World Street Map** (gratuito com atribuição, sem chave), com **OpenStreetMap França** e o próprio OpenStreetMap como reservas automáticas em caso de erro de carregamento — nos dois arquivos (`site.js` e `app.js`).
+- **Cache atualizado** (`sw.js` virou `savio-estatico-v2` e arquivos JS/CSS agora são sempre buscados atualizados primeiro), para o navegador não ficar preso na versão antiga do mapa depois da publicação.
+
+Se depois de publicar o mapa mostrar as ruas mas nenhum entregador, o entregador precisa abrir `#entregador` e tocar em **“Compartilhar localização”** (permitindo o acesso à localização) — a bolinha dele aparece no mapa em segundos.

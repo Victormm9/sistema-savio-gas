@@ -1,0 +1,132 @@
+/* ===== Sávio Gás — Painel administrativo profissional (admin.css)
+   Carregado depois de style.css + redesign.css. Escopado em .app/.adminmain
+   para não alterar a loja pública nem a área do entregador. ===== */
+
+/* ---------- estrutura ---------- */
+.app.adm{grid-template-columns:256px minmax(0,1fr);gap:22px}
+.adminmain{min-width:0;display:flex;flex-direction:column;gap:0}
+.adminmain>.adm-sec{margin-top:22px}
+.adminmain h2.t{margin:26px 0 12px}
+
+/* ---------- menu lateral ---------- */
+.app.adm .tabs{padding:16px 12px;gap:2px;border-radius:20px;max-height:calc(100vh - 96px);overflow-y:auto}
+.sidebrand{display:flex;align-items:center;gap:12px;padding:4px 10px 16px;margin-bottom:6px;border-bottom:1px solid #ffffff22}
+.side-logo{width:52px;height:52px;flex:none;border-radius:14px;background:#fff;object-fit:contain;padding:5px;box-shadow:0 6px 16px #0006}
+.sidebrand-tx{line-height:1.15;min-width:0}
+.sidebrand-tx b{display:block;font-size:19px;color:#fff;letter-spacing:-.01em}
+.sidebrand-tx span{color:var(--ac2,#ffa24d);font-size:13.5px;font-weight:800}
+.sidebrand-tx small{display:block;color:#8fb0e8;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:168px;margin-top:2px}
+.tabs button.tabbtn{gap:11px;padding:10px 12px;margin-bottom:5px}
+.tabs button.tabbtn .tico{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none}
+.tabs button.tabbtn .tico svg{width:18px;height:18px}
+.navbadge{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 7px;border-radius:99px;background:#ea580c;color:#fff;font-size:11.5px;font-weight:800;margin-left:auto;box-shadow:0 4px 10px #ea580c66}
+.side-status{display:inline-flex;align-items:center;gap:7px;font-weight:800;color:#ffd9a3}
+.side-status i{width:9px;height:9px;border-radius:50%;background:#fbbf24;flex:none}
+.side-status.on{color:#86efac}
+.side-status.on i{background:#4ade80;box-shadow:0 0 0 4px #4ade8033}
+.side-plantao{opacity:.75}
+
+/* ---------- topo da página do painel ---------- */
+.admhead{display:flex;gap:18px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.admhead-main{min-width:0}
+.adm-actions{display:flex;gap:8px;flex-wrap:wrap;flex:none;padding-top:4px}
+.adm-actions .btn,.adm-actions button{background:#ffffff14;border:1px solid #ffffff38;color:#fff}
+.adm-actions .btn:hover,.adm-actions button:hover{background:#ffffff26;transform:none;filter:none}
+
+/* ---------- seções e cabeçalhos ---------- */
+.adm-sec-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 10px}
+.adm-sec-head h2{margin:0;font-size:18px;color:#0a2c66;display:flex;align-items:center;gap:9px}
+@media(prefers-color-scheme:dark){.adm-sec-head h2{color:#dbe7ff}}
+.adm-cols{align-items:start}
+.adm-quick{display:flex;gap:9px;flex-wrap:wrap;margin:16px 0 2px}
+.adm-quick button{box-shadow:var(--sh)}
+.adm-neworder summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.adm-neworder summary .mu{margin-left:auto;font-weight:600}
+
+/* ---------- KPIs ---------- */
+.kpi-hero{position:relative;overflow:hidden}
+.kpi-hero::after{content:"";position:absolute;right:-34px;top:-34px;width:110px;height:110px;border-radius:50%;background:#ffffff1f}
+.kpi-sub{font-size:12.5px;opacity:.88;margin-top:2px;position:relative;z-index:1}
+.kph .card .k{position:relative;z-index:1}
+.kph .kpi-hero.kpi-warn{background:linear-gradient(135deg,#9a3412,#c2410c)}
+.kph .kpi-hero.kpi-ok{background:linear-gradient(135deg,#065f46,#059669)}
+
+/* ---------- alertas ---------- */
+button.alertlink{display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:14px}
+.alert-go{flex:none;font-weight:800;color:#9a3412}
+.emptyok{background:#ecfdf5;border:1.5px solid #86efac;color:#14532d;border-radius:12px;padding:12px 14px;font-weight:700}
+
+/* ---------- listas com barras (status / mais vendidos) ---------- */
+.statlist{display:grid;gap:11px}
+.statrow{display:grid;grid-template-columns:minmax(120px,auto) 1fr 34px;align-items:center;gap:12px;font-size:13.5px}
+.statrow .badge{justify-self:start}
+.statname{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.statbar{height:10px;border-radius:99px;background:var(--bg,#eef2f8);overflow:hidden;border:1px solid var(--bd)}
+.statbar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--pr2,#1d6bf0),var(--pr,#0a3a8c));transition:width .4s}
+.adm-cols .statrow:nth-child(odd) .statbar i{background:linear-gradient(90deg,#fb923c,#ea580c)}
+
+/* ---------- pedidos: toolbar + chips ---------- */
+.adm-toolbar{display:grid;gap:12px;margin-bottom:14px}
+.chiprow{display:flex;gap:8px;flex-wrap:wrap}
+.chipf{display:inline-flex;align-items:center;gap:7px;background:var(--card);color:var(--tx);border:1.5px solid var(--bd);border-radius:99px;padding:8px 14px;font-size:13px;font-weight:700;box-shadow:none}
+.chipf span{background:var(--bg);border:1px solid var(--bd);border-radius:99px;min-width:22px;height:20px;display:inline-grid;place-items:center;font-size:11px;font-weight:800;padding:0 6px}
+.chipf:hover{border-color:var(--pr2);transform:none;filter:none}
+.chipf.on{background:linear-gradient(135deg,#0a2c66,#1d6bf0);border-color:transparent;color:#fff}
+.chipf.on span{background:#ffffff2b;border-color:#ffffff40;color:#fff}
+.adm-search{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px}
+.adm-search label{margin:0}
+.adm-search input{margin:0}
+
+/* ---------- tabelas (todas as abas) ---------- */
+.adminmain table{font-size:13.5px}
+.adminmain thead th{position:sticky;top:0;z-index:1}
+.adminmain tbody tr{transition:background .12s}
+.adminmain tbody tr:hover td{background:#f2f7ff}
+@media(prefers-color-scheme:dark){.adminmain tbody tr:hover td{background:#16294f}}
+.adminmain td select{margin:6px 0 0;font-size:13px;padding:8px 10px}
+.adminmain td input{margin:0}
+
+/* ---------- formulários das abas ---------- */
+.adminmain .card>h3,.adminmain .card h3{color:#0a2c66}
+@media(prefers-color-scheme:dark){.adminmain .card h3{color:#dbe7ff}}
+.adminmain details.card>summary{padding:4px 2px}
+.cfg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 18px}
+.cfg-f{margin-bottom:4px}
+.cfg-tablewrap{margin-bottom:12px}
+.cfg-tablewrap td input{min-width:120px}
+
+/* ---------- login ---------- */
+.login .logo{width:72px;height:72px;border-radius:20px;overflow:hidden;background:#fff;border:1px solid var(--bd)}
+.login .logo .loginlogo{width:100%;height:100%;object-fit:contain;padding:6px}
+.login{text-align:left}
+.login h2{color:#0a2c66}
+@media(prefers-color-scheme:dark){.login h2{color:#dbe7ff}}
+
+/* ---------- responsivo ---------- */
+@media(max-width:900px){
+ .app.adm{grid-template-columns:1fr}
+ .app.adm .tabs{max-height:none}
+ .sidebrand-tx small{display:none}
+ .statrow{grid-template-columns:minmax(104px,auto) 1fr 30px}
+}
+@media(max-width:560px){
+ .kph{grid-template-columns:1fr 1fr}
+ .kph .card:first-child{grid-column:1/-1}
+ .kph .k{font-size:24px}
+ .kp{grid-template-columns:1fr 1fr}
+ .adm-actions{width:100%}
+ .adm-actions>*{flex:1}
+ .adm-search{grid-template-columns:1fr;gap:2px}
+ button.alertlink{flex-wrap:wrap}
+ .alert-go{display:none}
+}
+@media(max-width:400px){.kph,.kp{grid-template-columns:1fr}.kph .card:first-child{grid-column:auto}}
+
+/* ===== Mapa dos entregadores: marcadores ===== */
+.courier-pin-wrap{background:transparent!important;border:0!important}
+.courier-pin{display:block;width:22px;height:22px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px #0009;position:relative}
+.courier-pin.live{background:#16a34a}
+.courier-pin.live::after{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px solid #16a34a88;animation:pinPulse 1.8s ease-out infinite}
+.courier-pin.stale{background:#7a8599}
+@keyframes pinPulse{0%{transform:scale(.55);opacity:1}100%{transform:scale(1.25);opacity:0}}
+.leaflet-tooltip.courier-pin-wrap{}

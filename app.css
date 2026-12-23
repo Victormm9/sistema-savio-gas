@@ -40,3 +40,9 @@ button.r{background:#b91c1c}
 th{background:#e9eff8;color:#24365c;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
 h2{color:#0a2c66}
 .k{color:#0a2c66}
+
+/* Mapa dos entregadores: marcadores */
+.courier-pin-wrap{background:transparent!important;border:0!important}
+.courier-pin{display:block;width:22px;height:22px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px #0009}
+.courier-pin.live{background:#16a34a}
+.courier-pin.stale{background:#7a8599}

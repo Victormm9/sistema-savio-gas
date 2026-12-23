@@ -10,6 +10,15 @@ const bg=s=>`<span class="badge b${SC[s]??0}">${E(s)}</span>`;
 const PAY=['Pix','Dinheiro','Cartão na entrega'];
 let D={phone:'5547984942485',prods:P.map(x=>({...x})),orders:[],couriers:[],exp:[],stock:Object.fromEntries(P.map(x=>[x.id,{f:0,e:0}])),moves:[],min:{},pt:{},cs:[],customers:[],info:{}};
 let STAFF=false,ME=null,LOC={},MYC=null,PF={},CF={},CL=[],OF={s:'',q:''},CQ='',SF='',MAP=null,MV=null,view='loja',tab='Painel',CAT='todos';
+let AREA=null; /* última conferência de região: {cep,cidade,uf,ok} vindo do CEP/GPS */
+let ATEND=false,ALERTA=false,_lastOid=null,SEG='todos',CMTXT='',CSF=[];
+let ADDRS=[];try{ADDRS=JSON.parse(localStorage.getItem('savio_addrs')||'[]')}catch(e){}
+function saveAddr(a){try{if(!a||!a.a)return;const k=(a.cep||'')+'|'+a.a;ADDRS=ADDRS.filter(x=>((x.cep||'')+'|'+x.a)!==k);ADDRS.unshift(a);ADDRS=ADDRS.slice(0,5);localStorage.setItem('savio_addrs',JSON.stringify(ADDRS))}catch(e){}}
+function usarEnderecoSalvo(i){const a=ADDRS[+i];if(!a)return;AREA=null;if($('fcep'))$('fcep').value=a.cep||'';if($('fa'))$('fa').value=a.a;if($('fr'))$('fr').value=a.r||'';verificarArea(0)}
+let CAMPS=[];try{CAMPS=JSON.parse(localStorage.getItem('savio_campanhas')||'[]')}catch(e){}
+function salvarCampanha(){const txt=cl(v('cm'));if(txt.length<5){toast('Escreva a mensagem da campanha primeiro');return}const nome=cl(v('campNome')||'')||txt.slice(0,42)+'...';CAMPS.unshift({nome,txt,ts:Date.now()});CAMPS=CAMPS.slice(0,20);try{localStorage.setItem('savio_campanhas',JSON.stringify(CAMPS))}catch(e){}toast('Campanha salva neste aparelho');render()}
+function usarCampanha(i){const c=CAMPS[+i];if(!c)return;CMTXT=c.txt;render()}
+function excluirCampanha(i){CAMPS.splice(+i,1);try{localStorage.setItem('savio_campanhas',JSON.stringify(CAMPS))}catch(e){}render()}
 const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dg=s=>String(s||'').replace(/\D/g,''),cl=s=>String(s||'').replace(/[<>"`]/g,'').trim(),wn=t=>{t=dg(t);return t.length<=11?'55'+t:t};
 const mnOf=p=>(D.min&&D.min[p.id]!=null)?D.min[p.id]:5;
@@ -27,6 +36,11 @@ function ask(m,cb){_pendCb=cb;let d=$('cfmbox');if(!d){d=document.createElement(
 function cfOk(){const cb=_pendCb,c=$('cfmbox');_pendCb=null;if(c)c.innerHTML='';if(cb)cb()}
 function cfNo(){_pendCb=null;const c=$('cfmbox');if(c)c.innerHTML=''}
 function goTab(t){tab=t;PF={};CF={};render()}
+function evTrack(n,p){try{if(window.gtag)gtag('event',n,p||{})}catch(e){}}
+function loadGA(){try{const id=String((D.info&&D.info.ga)||'').replace(/\s/g,'');if(!id||!/^G-[A-Z0-9]+$/i.test(id)||window._gaOn)return;window._gaOn=1;const sc=document.createElement('script');sc.async=true;sc.src='https://www.googletagmanager.com/gtag/js?id='+encodeURIComponent(id);document.head.appendChild(sc);window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};gtag('js',new Date());gtag('config',id)}catch(e){}}
+function tocarAlerta(){/* beep */try{if(!ALERTA)return;const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;const ctx=tocarAlerta._c||(tocarAlerta._c=new Ctx());if(ctx.state==='suspended')ctx.resume();[880,880,1174].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;o.type='sine';const t0=ctx.currentTime+i*.2;g.gain.setValueAtTime(.14,t0);g.gain.exponentialRampToValueAtTime(.001,t0+.16);o.connect(g);g.connect(ctx.destination);o.start(t0);o.stop(t0+.17)})}catch(e){}}
+function ligarAlerta(){ALERTA=!ALERTA;if(ALERTA){tocarAlerta();try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){}toast('🔔 Alerta sonoro ativado para novos pedidos')}else toast('Alerta sonoro desligado');render()}
+function audit(acao,det){if(!STAFF)return;D.audit=D.audit||[];D.audit.push({ts:Date.now(),by:(ME&&ME.email)||'equipe',acao,det:det||''});if(D.audit.length>200)D.audit=D.audit.slice(-200)}
 /* Texto padrão. O painel (Dados da empresa) pode mudar o horário, a área de entrega e o prazo sem mexer no código. */
 const INFO_DEF={horario:'Seg a sex 8h–20h · Sáb 8h–14h · Dom 9h–13h30',plantao:'Plantão de entrega até as 20h, todos os dias',bairros:'Jaraguá do Sul e bairros próximos — consulte o seu',prazo:'em até 30 minutos',cancel:'chame no WhatsApp antes da saída para entrega'};
 const INFO=new Proxy(INFO_DEF,{get:(t,k)=>((D.info&&D.info[k])||t[k])});
@@ -50,7 +64,7 @@ function pixBox(val,txid){PIXCODE=pixPayload(val,txid);let qr='';
 function copyPix(){const ok=()=>toast('Código Pix copiado!'),fb=()=>{const e=$('pixcode');if(e){e.select();try{document.execCommand('copy');ok()}catch(x){toast('Toque no código e copie manualmente')}}};
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(PIXCODE).then(ok,fb);else fb()}
 
-const wa=(tel,msg)=>window.open('https://wa.me/'+wn(tel)+'?text='+encodeURIComponent(msg),'_blank');
+const wa=(tel,msg)=>{evTrack('click_whatsapp');window.open('https://wa.me/'+wn(tel)+'?text='+encodeURIComponent(msg),'_blank')};
 const MK='<svg viewBox="0 0 24 24" width="24" height="24" fill="#ff7a1a"><path d="M12 2s5 4.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/></svg>';
 const logo=(s)=>LOGO?`<img src="${LOGO}" alt="Sávio Gás">`:`<span class="mk">${MK}</span>`;
 const PRODUCT_IMG={p05:'img/p05.webp',p08:'img/p08.webp',p08c:'img/p08.webp',p13:'img/p13.webp',p13c:'img/p13c.webp',p20:'img/p20.webp',p20c:'img/p20.webp',p45:'img/p45.webp',valal:'img/valvula-alianca.webp',valimar:'img/valvula-imar.webp',mang:'img/mangueira.webp',brac:'img/bracadeira.webp'};
@@ -73,8 +87,36 @@ function cartDraw(){const e=$('cart');if(e)e.innerHTML=cartHtml();updTot();updCa
 function updCartBar(){try{const b=$('cartbar');if(!b)return;const n=CART.reduce((t,i)=>t+i.q,0);b.style.display=n?'flex':'none';const t=$('cartbarTot');if(t)t.textContent=n+' item(ns) · '+R(cartTot())}catch(e){}}
 function quickAdd(id){cartAdd(id,1);updCartBar();toast(prod(id).n+' adicionado ao pedido')}
 function fmtPhone(el){if(!el)return;let v=dg(el.value);if(v.startsWith('55')&&v.length>11)v=v.slice(2);v=v.slice(0,11);let o=v;if(o.length>6)o='('+o.slice(0,2)+') '+o.slice(2,7)+'-'+o.slice(7);else if(o.length>2)o='('+o.slice(0,2)+') '+o.slice(2);else if(o.length)o='('+o;el.value=o}
-async function buscarCep(){const el=$('fcep');if(!el)return;const cep=dg(el.value);if(cep.length!==8){toast('Digite um CEP com 8 números');return}toast('Buscando CEP…');try{const r=await fetch('https://viacep.com.br/ws/'+cep+'/json/');const j=await r.json();if(j.erro)throw 0;const a=$('fa');const end=[j.logradouro,j.bairro,(j.localidade||'')+'/'+(j.uf||'')].filter(Boolean).join(' — ');if(a)a.value=end+(a.value?' · '+a.value:'');toast('Endereço preenchido. Confira número e complemento.')}catch(e){toast('Não consegui buscar o CEP. Digite o endereço completo.')}}
-function usarLocalizacao(){if(!navigator.geolocation){toast('Este aparelho não tem GPS.');return}toast('Obtendo sua localização…');navigator.geolocation.getCurrentPosition(async pos=>{try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+pos.coords.latitude+'&lon='+pos.coords.longitude);const j=await r.json();const a=j.address||{};const end=[a.road,a.house_number,a.suburb].filter(Boolean).join(', ');const fa=$('fa');if(fa&&end)fa.value=end;toast(end?'Localização preenchida. Confira o endereço.':'Localização obtida, mas sem endereço. Digite-o abaixo.')}catch(e){toast('Não consegui converter o GPS em endereço. Digite-o abaixo.')}},()=>toast('Permita a localização ou digite o endereço.'),{enableHighAccuracy:false,timeout:10000})}
+/* ===== Área de entrega: somente Jaraguá do Sul/SC ===== */
+const CIDADE_OK='jaragua do sul',UF_OK='SC';
+const normSl=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+function areaMsgShow(ok,cidade,uf,semInfo){
+ const m=$('areaMsg'),b=$('btnPedir');if(!m)return;
+ if(m.dataset&&m.dataset.st==='1'){m.innerHTML='';return} /* pedido lançado pela equipe (telefone/balcão): não bloqueia */
+ if(ok){m.innerHTML='<div class="areaok" role="status"><span class="areaic">✓</span><span><b>Entregamos em Jaraguá do Sul/SC.</b> Pode confirmar o pedido.</span></div>';if(b)b.disabled=false;return}
+ const det=(cidade||uf)?'Detectamos <b>'+E([cidade,uf].filter(Boolean).join('/'))+'</b>. ':'';
+ m.innerHTML='<div class="areablock" role="alert"><span class="areaic">!</span><span><b>Não entregamos nessa região.</b><br>'+(semInfo?'Informe o CEP do endereço de entrega para verificarmos a região. ':det+'Confira o CEP e o endereço. ')+'A Sávio Gás entrega somente em <b>Jaraguá do Sul/SC</b>.</span></div>';
+ if(b)b.disabled=true}
+function limparArea(){AREA=null;const m=$('areaMsg');if(m)m.innerHTML='';const b=$('btnPedir');if(b)b.disabled=false}
+function checarAreaTexto(txt){
+ const t=normSl(txt);
+ if(t.includes(CIDADE_OK))return{ok:true,cidade:'Jaraguá do Sul',uf:UF_OK};
+ const mm=String(txt||'').match(/([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ .'-]{1,40}?)\s*\/\s*([A-Za-z]{2})\b/);
+ if(mm)return{ok:false,cidade:mm[1].trim(),uf:mm[2].toUpperCase()};
+ return null}
+async function buscarCep(silencioso){const el=$('fcep');if(!el)return false;const cep=dg(el.value);if(cep.length!==8){if(!silencioso)toast('Digite um CEP com 8 números');return false}if(!silencioso)toast('Buscando CEP…');try{const r=await fetch('https://viacep.com.br/ws/'+cep+'/json/');const j=await r.json();if(j.erro)throw 0;const cidade=j.localidade||'',uf=(j.uf||'').toUpperCase();AREA={cep,cidade,uf,ok:normSl(cidade)===CIDADE_OK&&uf===UF_OK};const a=$('fa');const end=[j.logradouro,j.bairro,cidade?cidade+'/'+uf:''].filter(Boolean).join(' — ');if(a)a.value=end+(a.value&&!a.value.includes(end)?' · '+a.value:'');areaMsgShow(AREA.ok,cidade,uf,false);if(!silencioso)toast(AREA.ok?'Endereço preenchido. Confira número e complemento.':'Não entregamos nessa região (detectado: '+cidade+'/'+uf+').');return true}catch(e){AREA=null;if(!silencioso)toast('Não consegui buscar o CEP. Digite o endereço completo.');return false}}
+async function verificarArea(st){
+ if(st)return true; /* equipe (telefone/balcão) não é bloqueada */
+ const cepEl=$('fcep'),cep=cepEl?dg(cepEl.value):'';
+ if(cep.length===8){
+  if(!(AREA&&AREA.cep===cep))await buscarCep(1);
+  if(AREA&&AREA.cep===cep){areaMsgShow(AREA.ok,AREA.cidade,AREA.uf,false);return AREA.ok}
+  areaMsgShow(false,'','',true);return false}
+ if(cep.length>0){areaMsgShow(false,'','',true);return false}
+ const c=checarAreaTexto($('fa')?$('fa').value:'');
+ if(c){areaMsgShow(c.ok,c.cidade,c.uf,false);return c.ok}
+ areaMsgShow(false,'','',true);return false}
+function usarLocalizacao(){if(!navigator.geolocation){toast('Este aparelho não tem GPS.');return}toast('Obtendo sua localização…');navigator.geolocation.getCurrentPosition(async pos=>{try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat='+pos.coords.latitude+'&lon='+pos.coords.longitude);const j=await r.json();const a=j.address||{};const cidade=a.city||a.town||a.village||a.municipality||'',uf=(a.state_code||'').toUpperCase();const rua=[a.road,a.house_number].filter(Boolean).join(', ');const end=[rua,a.suburb,cidade?(cidade+(uf?'/'+uf:'')):''].filter(Boolean).join(' — ');const fa=$('fa');if(fa&&end)fa.value=end;if(cidade){AREA={cep:'',cidade,uf,ok:normSl(cidade)===CIDADE_OK&&(!uf||uf===UF_OK)};areaMsgShow(AREA.ok,cidade,uf,false)}toast(end?(AREA&&!AREA.ok?'Não entregamos nessa região (detectado: '+cidade+(uf?'/'+uf:'')+').':'Localização preenchida. Confira o endereço.'):'Localização obtida, mas sem endereço. Digite-o abaixo.')}catch(e){toast('Não consegui converter o GPS em endereço. Digite-o abaixo.')}},()=>toast('Permita a localização ou digite o endereço.'),{enableHighAccuracy:false,timeout:10000})}
 async function loadLeaflet(){if(window.L)return true;if(loadLeaflet._p)return loadLeaflet._p;loadLeaflet._p=new Promise(res=>{const css=document.createElement('link');css.rel='stylesheet';css.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';sc.onload=()=>res(true);sc.onerror=()=>res(false);document.head.appendChild(sc)});return loadLeaflet._p}
 function cartAdd(id,q){if(!D.prods.some(p=>p.id===id))return;q=Math.max(1,Math.floor(+q||1));const i=CART.find(c=>c.id===id);if(i)i.q=Math.min(20,i.q+q);else CART.push({id,q:Math.min(20,q)});cartDraw()}
 function cartQ(k,d){const i=CART[k];if(!i)return;i.q=Math.min(20,i.q+d);if(i.q<1)CART.splice(k,1);cartDraw()}
@@ -99,18 +141,23 @@ const FORM=st=>`<div class="card orderform">
 <label for="fn">Nome</label><input id="fn" autocomplete="name" placeholder="Seu nome" value="${E(PF.n)}">
 <label for="ft">Telefone (WhatsApp)</label><input id="ft" inputmode="tel" autocomplete="tel" placeholder="(47) 99999-9999" oninput="fmtPhone(this)" onblur="fmtPhone(this)" value="${E(PF.t)}"></fieldset>
 <fieldset><legend>3 · Entrega</legend>
-<label for="fcep">CEP</label><div class="cepw"><input id="fcep" inputmode="numeric" autocomplete="postal-code" placeholder="89200-000" maxlength="9"><button type="button" class="s" onclick="buscarCep()">Buscar CEP</button></div>
-<label for="fa">Endereço de entrega</label><input id="fa" autocomplete="street-address" placeholder="Rua, número, bairro" value="${E(PF.a)}">
+<label for="fcep">CEP</label><div class="cepw"><input id="fcep" inputmode="numeric" autocomplete="postal-code" placeholder="89200-000" maxlength="9" oninput="limparArea()"><button type="button" class="s" onclick="buscarCep()">Buscar CEP</button></div>
+<label for="fa">Endereço de entrega</label><input id="fa" autocomplete="street-address" placeholder="Rua, número, bairro — Jaraguá do Sul/SC" value="${E(PF.a)}" oninput="limparArea()">
 <button type="button" class="btn ghost sm" onclick="usarLocalizacao()">Usar minha localização (GPS)</button>
+${ADDRS.length&&!st?`<label for="fsaved">Endereço salvo</label><select id="fsaved" onchange="usarEnderecoSalvo(this.value)"><option value="">Escolher um endereço já usado…</option>${ADDRS.map((a,i)=>`<option value="${i}">${E(a.a)}</option>`).join('')}</select>`:''}
+<div id="areaMsg" data-st="${st}"></div>
+<p class="mu areahint">Entregamos somente em <b>Jaraguá do Sul/SC</b>. Informe o CEP: se for de outra cidade, o pedido é bloqueado aqui mesmo.</p>
 <label for="fr">Ponto de referência (opcional)</label><input id="fr" placeholder="Ex.: casa azul, perto da padaria" value="${E(PF.r)}">
 <label for="fo">Observações (opcional)</label><input id="fo" placeholder="Ex.: portão lateral, interfone" value="${E(PF.o||'')}"></fieldset>
 <fieldset><legend>4 · Pagamento na entrega</legend>
 <label for="fy">Como prefere pagar?</label><select id="fy" onchange="updTot()">${PAY.map(x=>`<option>${x}</option>`).join('')}</select>
 <div id="fpx" class="mu paynote">No Pix, mostramos o QR Code e o código copia e cola logo após confirmar — você também pode pagar na entrega.</div>
-<div id="fcw" style="display:none"><label for="fc">Troco para (só dinheiro)</label><input id="fc" type="number" inputmode="decimal" placeholder="R$"></div></fieldset>
+<div id="fcw" style="display:none"><label for="fc">Troco para (só dinheiro)</label><input id="fc" type="number" inputmode="decimal" placeholder="R$"></div>
+<label for="fcupom">Cupom promocional (opcional)</label><input id="fcupom" placeholder="Ex.: GAS10 — o desconto combinado é aplicado pela equipe" autocomplete="off">
+${st?'':'<label class="checkline" for="fconsent"><input type="checkbox" id="fconsent"><span>Autorizo o uso dos meus dados (nome, telefone e endereço) para preparar e entregar meu pedido, conforme a <a href="#privacidade">Política de Privacidade</a>.</span></label>'}</fieldset>
 <div class="ftot"><span>Total do pedido</span><span id="ftot">${R(cartTot())}</span></div>
 <p class="mu formhint">Você confirma sem pagar agora. Revisamos no WhatsApp e você paga só na entrega.</p>
-<button class="ac lg2" style="width:100%" onclick="pedir(${st})">${st?'Registrar pedido':'Confirmar pedido no WhatsApp'}</button><div id="msg"></div></div>`;
+<button id="btnPedir" class="ac lg2" style="width:100%" onclick="pedir(${st})">${st?'Registrar pedido':'Confirmar pedido no WhatsApp'}</button><div id="msg"></div></div>`;
 const SB_URL='https://lmfwizxzldhecxglalkf.supabase.co',SB_KEY='sb_publishable_CdDG_pajFwN938YqvvidPg_cyshVjtb';
 let sb=null;try{sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){}
  let LAST={};try{LAST=JSON.parse(localStorage.getItem('savio_last')||'{}')||{}}catch(e){}
@@ -123,29 +170,31 @@ function againCard(){
  return`<div class="card" style="margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:230px"><div class="eyebrow">Pedir de novo</div><b>Oi, ${E(String(LAST.n).split(' ')[0])}! ${it.map(i=>i.q+'x '+E(prod(i.id).n)).join(' + ')} · ${R(tt)}</b><div class="mu">${E(LAST.a)} · ${E(LAST.pay)}</div></div><button class="ac" onclick="again()">Confirmar pedido</button><button class="s sm" onclick="$('pedido').scrollIntoView({behavior:'smooth'})">Alterar</button><button class="s sm" onclick="forgetLast()">Não sou eu</button></div>`}
 function again(){
  const m={fn:LAST.n,ft:LAST.t,fa:LAST.a,fr:LAST.r||'',fy:LAST.pay};
- for(const k in m)$(k).value=m[k];$('fc').value='';
+ AREA=null;for(const k in m)if($(k))$(k).value=m[k];if($('fcep')&&LAST.cep)$('fcep').value=LAST.cep;$('fc').value='';
  CART=lastItems().map(i=>({id:i.id,q:i.q}));cartDraw();
  pedir(0);$('pedido').scrollIntoView({behavior:'smooth'})}
 function prefill(){
  if(view!=='loja'||!LAST.n||!$('fn')||$('fn').value)return;
  const m={fn:LAST.n,ft:LAST.t,fa:LAST.a,fr:LAST.r||'',fy:LAST.pay};
- for(const k in m)if($(k)&&m[k]!=null)$(k).value=m[k];updTot()}
-const soft=()=>{const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;render()};
+ for(const k in m)if($(k)&&m[k]!=null)$(k).value=m[k];if($('fcep')&&LAST.cep&&!$('fcep').value)$('fcep').value=LAST.cep;updTot()}
+const soft=()=>{try{const mx=D.orders.reduce((m,o)=>Math.max(m,o.id||0),0);if(_lastOid!=null&&mx>_lastOid){tocarAlerta();if(ALERTA){toast('🛎️ Novo pedido #'+mx+' recebido!');try{if('Notification' in window&&Notification.permission==='granted')new Notification('Sávio Gás — novo pedido',{body:'Pedido #'+mx+' recebido. Abra o painel.'})}catch(e){}}}if(mx)_lastOid=mx}catch(e){}
+ const a=document.activeElement;if(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;render()};
 const mapO=r=>({id:r.id,name:r.name,phone:r.phone,addr:r.addr,pid:r.pid,qty:r.qty,total:+r.total,pay:r.pay,change:+r.troco,status:r.status,courier:r.courier,ts:Date.parse(r.ts),ref:r.ref,notes:r.notes,cid:r.customer_id});
-async function loadPub(){const {data,error}=await sb.from('kv').select('value').eq('key','catalog').maybeSingle();if(error){const t=$('app');if(t)t.innerHTML='<div class="card" style="margin:18px"><b>Não foi possível carregar a loja.</b><p class="mu">Confira sua internet e recarregue a página, ou chame no WhatsApp (47) 98494-2485.</p></div>';return}if(data&&data.value){D.prods=(data.value.prods||[]).map(p=>({...p,c:0}));D.phone=data.value.phone||D.phone;D.info=data.value.info||{}}}
+async function loadPub(){const {data,error}=await sb.from('kv').select('value').eq('key','catalog').maybeSingle();if(error){const t=$('app');if(t)t.innerHTML='<div class="card" style="margin:18px"><b>Não foi possível carregar a loja.</b><p class="mu">Confira sua internet e recarregue a página, ou chame no WhatsApp (47) 98494-2485.</p></div>';return}if(data&&data.value){D.prods=(data.value.prods||[]).map(p=>({...p,c:0}));D.phone=data.value.phone||D.phone;D.info=data.value.info||{};loadGA()}}
 function syncCat(){if(!STAFF)return;const ids=D.prods.map(x=>x.id);if(P.every(x=>ids.includes(x.id)))return;const pt=D.pt||{},m=P.map(x=>D.prods.find(y=>y.id===x.id)||{...x,c:+(pt[x.id]&&pt[x.id].c)||x.c});D.prods.forEach(y=>{if(!m.some(z=>z.id===y.id))m.push(y)});D.prods=m;D.prods.forEach(p=>{if(!D.stock[p.id])D.stock[p.id]={f:0,e:0}});save();toast('Novos produtos publicados no site')}
 async function loadAll(){const [o,c,k,cu,cs]=await Promise.all([sb.from('orders').select('*').order('id'),sb.from('couriers').select('*').order('id'),STAFF?sb.from('kv').select('*').eq('key','private').maybeSingle():Promise.resolve({}),STAFF?sb.from('customers').select('*').order('name'):Promise.resolve({}),STAFF?sb.from('counter_sales').select('*').order('id'):Promise.resolve({})]);
  D.orders=(o.data||[]).map(mapO);D.couriers=(c.data||[]).map(r=>({id:r.id,n:r.n,tel:r.tel,on:r.on_duty,email:r.email}));D.customers=cu.data||[];D.cs=(cs.data||[]).map(x=>({...x,ts:Date.parse(x.ts),price:+x.price,cost:+x.cost}));
- const pv=k.data&&k.data.value;if(pv){D.stock=pv.stock||{};D.moves=pv.moves||[];D.exp=pv.exp||[];D.min=pv.min||{};D.pt=pv.pt||{};D.prods.forEach(p=>{if(pv.costs&&pv.costs[p.id]!=null)p.c=pv.costs[p.id];if(!D.stock[p.id])D.stock[p.id]={f:0,e:0}})}
+ const pv=k.data&&k.data.value;if(pv){D.audit=pv.audit||[];D.stock=pv.stock||{};D.moves=pv.moves||[];D.exp=pv.exp||[];D.min=pv.min||{};D.pt=pv.pt||{};D.prods.forEach(p=>{if(pv.costs&&pv.costs[p.id]!=null)p.c=pv.costs[p.id];if(!D.stock[p.id])D.stock[p.id]={f:0,e:0}})}
  MYC=ME?(D.couriers.find(x=>String(x.email||'').toLowerCase()===String(ME.email||'').toLowerCase())||null):null;
- if(MYC){const l=await sb.from('loc').select('*').eq('courier_id',MYC.id);LOC={};(l.data||[]).forEach(r=>LOC[r.courier_id]=r)}}
+ if(STAFF){const l=await sb.from('loc').select('*');LOC={};if(l.error)console.warn('[mapa] nao consegui carregar localizacoes:',l.error.message);(l.data||[]).forEach(r=>LOC[r.courier_id]=r)}
+ else if(MYC){const l=await sb.from('loc').select('*').eq('courier_id',MYC.id);LOC={};(l.data||[]).forEach(r=>LOC[r.courier_id]=r)}}
 function save(){if(!STAFF)return;const prods=D.prods.map(({c,...p})=>p),costs=Object.fromEntries(D.prods.map(p=>[p.id,p.c])),er=r=>{if(r.error)toast('Erro ao salvar: '+r.error.message)};
- sb.from('kv').upsert({key:'catalog',value:{phone:D.phone,prods,info:D.info||{}}}).then(er);sb.rpc('save_private',{p:{exp:D.exp,costs,min:D.min||{},pt:D.pt||{}}}).then(er)}
+ sb.from('kv').upsert({key:'catalog',value:{phone:D.phone,prods,info:D.info||{}}}).then(er);sb.rpc('save_private',{p:{exp:D.exp,costs,min:D.min||{},pt:D.pt||{},audit:D.audit||[]}}).then(er)}
 function out(){sb.auth.signOut().then(()=>location.reload())}
 let rt=0;function sub(){if(rt)return;rt=1;const f=()=>loadAll().then(soft);let ch=sb.channel('rt');['orders','loc','couriers','counter_sales'].forEach(t=>ch=ch.on('postgres_changes',{event:'*',schema:'public',table:t},f));ch.subscribe()}
-const loginForm=(t,s)=>`<div class="card login"><div class="logo">${t==='Área do entregador'?'🛵':'🔐'}</div><h2>${t}</h2><p class="mu" style="margin-top:-4px">${s||'Entre com seu e-mail e senha.'}</p><label for="le">E-mail</label><input id="le" type="email" autocomplete="username"><label for="lp">Senha</label><input id="lp" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"><button style="width:100%" onclick="doLogin()">Entrar</button></div>`;
+const loginForm=(t,s)=>`<div class="card login"><div class="logo">${LOGO?`<img src="${LOGO}" alt="Sávio Gás" class="loginlogo">`:MK}</div><h2>${t}</h2><p class="mu" style="margin-top:-4px">${s||'Entre com seu e-mail e senha.'}</p><label for="le">E-mail</label><input id="le" type="email" autocomplete="username"><label for="lp">Senha</label><input id="lp" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"><button style="width:100%" onclick="doLogin()">Entrar</button></div>`;
 async function doLogin(){const {data,error}=await sb.auth.signInWithPassword({email:v('le'),password:v('lp')});if(error){toast('E-mail ou senha incorretos');return}await afterAuth(data.session)}
-async function afterAuth(se){ME=se?se.user:null;STAFF=false;if(!ME){render();return}STAFF=(await sb.rpc('is_admin')).data===true;await loadAll();syncCat();sub();if(!STAFF&&MYC&&view==='admin'){view='entregador';location.hash='entregador'}render()}
+async function afterAuth(se){ME=se?se.user:null;STAFF=false;if(!ME){render();return}STAFF=(await sb.rpc('is_admin')).data===true;ATEND=!STAFF&&!!ME&&((D.info&&String(D.info.atend||'').toLowerCase().split(/[,;\s]+/).filter(Boolean).includes(String(ME.email||'').toLowerCase())));if(ATEND&&view==='admin'&&!['Pedidos','Clientes','Estoque'].includes(tab))tab='Pedidos';await loadAll();syncCat();sub();if(!STAFF&&MYC&&view==='admin'){view='entregador';location.hash='entregador'}render()}
 async function addC(){if(!v('cn')||!v('ce')||D.couriers.length>=5){toast('Informe nome e e-mail (máximo 5 entregadores)');return}await sb.from('couriers').insert({n:v('cn'),tel:v('ct'),email:v('ce').toLowerCase()});await loadAll();render()}
 async function delC(id){ask('Remover entregador?',async()=>{await sb.from('couriers').delete().eq('id',id);await loadAll();render()})}
 async function pedir(st){const n=cl(v('fn')),t=cl(v('ft')),a=cl(v('fa'));let r=cl(v('fr'));try{const obs=cl(v('fo'));if(obs&&!st)r=(r?r+' · ':'')+'Obs.: '+obs}catch(e){}const pay=v('fy'),ch=pay==='Dinheiro'?(+v('fc')||0):0;
@@ -155,7 +204,9 @@ async function pedir(st){const n=cl(v('fn')),t=cl(v('ft')),a=cl(v('fa'));let r=c
  if(!items.length){warn('Adicione pelo menos um produto ao pedido (botão + Adicionar).');return}
  if(!sb){warn('Sistema não configurado.');return}
  const tot=items.reduce((s,i)=>s+i.x.p*i.q,0);if(ch>0&&ch<tot){warn('O valor do troco deve ser maior ou igual ao total ('+R(tot)+').');return}
- const w=st?null:window.open('about:blank','_blank'),ref=items.length>1?('[ENTREGAR JUNTO · '+items.length+' itens] '+r).trim():r,ids=[];let error=null;
+ if(!st){const cons=$('fconsent');if(cons&&!cons.checked){warn('Para confirmar, marque a autorização de uso dos dados (nome, telefone e endereço) na etapa 4 — ou fale com a gente no WhatsApp.');cons.focus();return}}
+ if(!st){const areaOk=await verificarArea(0);if(!areaOk){warn('🚫 <b>Não entregamos nessa região.</b> Atendemos somente Jaraguá do Sul/SC — confira o CEP e o endereço de entrega.');const am=$('areaMsg');if(am)am.scrollIntoView({behavior:'smooth',block:'center'});const fc=$('fcep');if(fc)fc.focus();return}}
+ const w=st?null:window.open('about:blank','_blank'),ref=(items.length>1?('[ENTREGAR JUNTO · '+items.length+' itens] '+r).trim():r)+((()=>{try{const c=cl(v('fcupom')||'');return c?' · Cupom promocional: '+c:''}catch(e){return ''}})()),ids=[];let error=null;
  for(let k=0;k<items.length;k++){const i=items[k],c=k===0?ch:0;let rr;
   if(st)rr=await sb.from('orders').insert({name:n,phone:t,addr:a,ref:ref||null,notes:cl(v('fo'))||null,customer_id:PF.id||null,pid:i.id,qty:i.q,total:i.x.p*i.q,pay,troco:c}).select('id').single();
   else rr=await sb.rpc('create_order',{p_name:n,p_phone:t,p_addr:a,p_pid:i.id,p_qty:i.q,p_pay:pay,p_change:c,p_ref:ref||null});
@@ -163,11 +214,11 @@ async function pedir(st){const n=cl(v('fn')),t=cl(v('ft')),a=cl(v('fa'));let r=c
  if(error){if(w)w.close();
   if(ids.length){CART=[];cartDraw();warn('Só parte do pedido foi registrada (#'+ids.join(', #')+'). Chame no WhatsApp (47) 98494-2485 para completar os itens que faltaram.')}
   else warn('Não foi possível registrar o pedido. Tente de novo ou chame no WhatsApp.');return}
- if(!st)saveLast({n,t,a,r,pay,pid:items[0].id,q:items[0].q,items:items.map(i=>({id:i.id,q:i.q}))});
+ if(!st){saveLast({n,t,a,r,pay,cep:($('fcep')?dg($('fcep').value):''),pid:items[0].id,q:items[0].q,items:items.map(i=>({id:i.id,q:i.q}))});saveAddr({cep:($('fcep')?dg($('fcep').value):''),a,r});evTrack('purchase',{value:tot,currency:'BRL'})}
  const idt='#'+ids.join(' e #');
- if(w)w.location='https://wa.me/'+D.phone.replace(/\D/g,'')+'?text='+encodeURIComponent(`*Pedido ${idt}*\nCliente: ${n}\nTel: ${t}\nEndereço: ${a}${r?'\nReferência: '+r:''}\n${items.map(i=>'• '+i.q+'x '+i.x.n).join('\n')}\nTotal: ${R(tot)}\nPagamento: ${pay}${ch?' (troco para '+R(ch)+')':''}`);
+ if(w)w.location='https://wa.me/'+D.phone.replace(/\D/g,'')+'?text='+encodeURIComponent(`*Pedido ${idt}*\nCliente: ${n}\nTel: ${t}\nEndereço: ${a}${r?'\nReferência: '+r:''}\n${items.map(i=>'• '+i.q+'x '+i.x.n).join('\n')}\nTotal: ${R(tot)}\nCupom: ${(()=>{try{return cl(v('fcupom')||'')||'—'}catch(e){return '—'}})()}\nPagamento: ${pay}${ch?' (troco para '+R(ch)+')':''}`);
  CART=[];
- if(st){PF={};await loadAll();render()}else{cartDraw();$('msg').innerHTML=`<div class="warn okb">✅ Pedido ${idt} registrado! Total ${R(tot)}. Se o WhatsApp não abriu, chame (47) 98494-2485.</div>`+(pay==='Pix'?pixBox(tot,'SAV'+ids.join('')):'');if(pay==='Pix')$('msg').scrollIntoView({behavior:'smooth',block:'start'})}}
+ if(st){PF={};await loadAll();render()}else{cartDraw();$('msg').innerHTML=`<div class="warn okb">✅ Pedido ${idt} registrado! Total ${R(tot)}. Se o WhatsApp não abriu, chame (47) 98494-2485.</div><p class="mu" style="margin:6px 0">Acompanhe seu pedido: <a href="#rastreio/${ids[0]}"><b>rastrear pedido #${ids[0]}</b></a></p>`+(pay==='Pix'?pixBox(tot,'SAV'+ids.join('')):'');if(pay==='Pix')$('msg').scrollIntoView({behavior:'smooth',block:'start'})}}
 /* ===== Pedidos agrupados: itens do mesmo carrinho (marca [ENTREGAR JUNTO]) aparecem como um cartão só ===== */
 const juntoN=o=>{const m=/^\[ENTREGAR JUNTO · (\d+) itens\]/.exec(o.ref||'');return m?+m[1]:0};
 const cleanRef=o=>String(o.ref||'').replace(/^\[ENTREGAR JUNTO · \d+ itens\]\s*/,'');
@@ -184,26 +235,33 @@ const grpOf=o=>grpMap()[o.id]||[o];
 const grpTot=g=>g.reduce((t,o)=>t+o.total,0),grpChange=g=>Math.max(0,...g.map(o=>o.change||0));
 function uniq(list){const set=new Set(list),seen={},r=[];list.forEach(o=>{const g=grpOf(o),k=g[0].id;if(seen[k])return;seen[k]=1;r.push(g.filter(x=>set.has(x)))});return r}
 const ng=list=>uniq(list).length;
-async function putMany(g){if(!sb)return;const rs=await Promise.all(g.map(o=>sb.from('orders').update({status:o.status,courier:o.courier}).eq('id',o.id)));const er=rs.find(r=>r.error);if(er)toast('Não foi possível atualizar o pedido: '+er.error.message);await loadAll();render()}
+async function putMany(g){if(!sb)return;const rs=await Promise.all(g.map(o=>sb.from('orders').update({status:o.status,courier:o.courier}).eq('id',o.id)));const er=rs.find(r=>r.error);if(er)toast('Não foi possível atualizar o pedido: '+er.error.message);audit('Status/entregador atualizado','Pedido(s) '+g.map(x=>'#'+x.id).join(', ')+' → '+g[0].status+(g[0].courier?' · entregador atribuído':''));await loadAll();render()}
 async function putOrder(o){if(!sb)return;const r=await sb.from('orders').update({status:o.status,courier:o.courier}).eq('id',o.id);if(r.error)toast('Não foi possível atualizar o pedido: '+r.error.message);await loadAll();render()}
-const locLine=c=>{const l=LOC[c.id];if(!l)return'<div class="mu">Localização: não compartilhada</div>';const m=Math.round((Date.now()-Date.parse(l.ts))/6e4);return`<div class="mu">${m<3?'🟢 ao vivo':'há '+m+' min'} · <a href="https://www.google.com/maps?q=${+l.lat},${+l.lng}" target="_blank" rel="noopener">ver no mapa</a></div>`};
+const locLine=c=>{const l=LOC[c.id];if(!l||l.lat==null)return'<div class="mu">Localização: não compartilhada</div>';const m=Math.round((Date.now()-Date.parse(l.ts))/6e4);return`<div class="mu">${m<3?'🟢 ao vivo':'há '+m+' min'} · atualizado às ${fd(l.ts).split(' ')[1]||''} · <a href="https://www.google.com/maps?q=${+l.lat},${+l.lng}" target="_blank" rel="noopener">ver no Google Maps</a></div>`};
 let gpsId=null,lastW=0;
 function gps(cid){if(gpsId!==null){navigator.geolocation.clearWatch(gpsId);gpsId=null;render();return}
  if(!ME||!navigator.geolocation){toast('Entre com sua conta e permita a localização.');return}
  gpsId=navigator.geolocation.watchPosition(p=>{if(Date.now()-lastW<15000)return;lastW=Date.now();sb.from('loc').upsert({courier_id:cid,lat:p.coords.latitude,lng:p.coords.longitude,ts:new Date().toISOString()}).then(()=>{})},()=>{toast('Não foi possível obter a localização.');gpsId=null;render()},{enableHighAccuracy:true});render()}
+function csvPedidos(){const f=c=>'"'+String(c==null?'':c).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+ const nomeC=id=>(D.couriers.find(c=>c.id===id)||{}).n||'';
+ const rows=[['Pedido','Data','Cliente','Telefone','Endereco','Referencia','Obs','Produto','Qtd','Total','Pagamento','TrocoPara','Status','Entregador']].concat(D.orders.map(o=>[o.id,fd(o.ts),o.name,o.phone,o.addr,cleanRef(o),o.notes||'',prod(o.pid).n,o.qty,o.total.toFixed(2).replace('.',','),o.pay,o.change||'',o.status,nomeC(o.courier)]));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(f).join(';')).join('\n')],{type:'text/csv'}));a.download='pedidos-completos-savio-gas.csv';a.click();toast('CSV completo exportado')}
+function backupJSON(){const dados={exportadoEm:new Date().toISOString(),empresa:'Sávio Gás — Jaraguá do Sul/SC',pedidos:D.orders,clientes:CL.length?CL:custs(),entregadores:D.couriers,estoque:D.stock,minimos:D.min||{},despesas:D.exp,vendasBalcao:D.cs,produtos:D.prods.map(({c,...x})=>x),auditoria:D.audit||[]};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(dados,null,2)],{type:'application/json'}));a.download='backup-savio-gas-'+new Date().toISOString().slice(0,10)+'.json';a.click();toast('Backup completo exportado (guarde este arquivo)')}
 function csv(){const f=c=>'"'+String(c).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
  const rows=[['Pedido','Data','Cliente','Produto','Qtd','Total','Pagamento','Status']].concat(D.orders.map(o=>[o.id,fd(o.ts),o.name,prod(o.pid).n,o.qty,o.total.toFixed(2).replace('.',','),o.pay,o.status]));
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(f).join(';')).join('\n')],{type:'text/csv'}));a.download='faturamento-savio-gas.csv';a.click()}
 async function init(){if(!sb){document.body.insertAdjacentHTML('afterbegin','<p style="padding:12px;margin:0;background:#fff3e0">Configure SB_URL e SB_KEY.</p>');return}await loadPub();render();const {data}=await sb.auth.getSession();await afterAuth(data.session)}
 function go(x){view=x;location.hash=x;render()}
-const hv=()=>{const h=location.hash.slice(1).toLowerCase();return h==='entregadores'?'entregador':h};
-addEventListener('hashchange',()=>{const h=hv();if(['loja','admin','entregador'].includes(h)&&h!==view){view=h;render();scrollTo(0,0)}});
+const hv=()=>{const h=location.hash.slice(1).toLowerCase().split('/')[0];return h==='entregadores'?'entregador':h};
+addEventListener('hashchange',()=>{const h=hv();if(['loja','admin','entregador'].includes(h)&&h!==view){view=h;render();scrollTo(0,0)}else if(['privacidade','rastreio'].includes(h)){render();scrollTo(0,0)}});
 function render(){
  $('brand').innerHTML=`${logo()}<span>Sávio Gás<small>${view==='admin'?'Painel da empresa':view==='entregador'?'Área do entregador':'Jaraguá do Sul · SC'}</small></span>`;
  $('nav').innerHTML=view==='loja'?'<a class="nl" href="#produtos" onclick="$(\'produtos\').scrollIntoView();return false">Produtos</a><a class="nl" href="#pedido" onclick="$(\'pedido\').scrollIntoView();return false">Pedir</a><a class="nl nl-tel" href="tel:+554733713377">Ligar</a><a class="btn w sm" href="#" onclick="wa(D.phone,\'Olá, Sávio Gás! Quero fazer um pedido.\');return false">WhatsApp</a>':(STAFF?'<a class="btn s sm" href="#loja">Ver loja</a>':'')+(ME?'<button class="s sm" onclick="out()">Sair</button>':'');
- $('app').innerHTML=view==='loja'?loja():view==='admin'?(STAFF?admin():login()):entreg();
- if(view==='admin'&&STAFF&&tab==='Entregadores')drawMap()}
-  prefill();
+ const _h=hv();$('app').innerHTML=_h==='privacidade'?Privacidade():_h==='rastreio'?Rastreio():view==='loja'?loja():view==='admin'?((STAFF||ATEND)?admin():login()):entreg();
+ if(view==='admin'&&STAFF&&tab==='Entregadores')drawMap();
+ if(_h==='rastreio'){const _id=(location.hash.split('/')[1]||'').replace(/\D/g,'');if(_id)setTimeout(()=>buscarRastreio(_id),350)}}
+ prefill();
 /* LOJA */
 let QK={id:'p13',q:1};
 function quickSet(id){QK.id=id;quickDraw()}
@@ -250,16 +308,76 @@ ${prod('p13c').p?`<button type="button" class="qopt" data-qk="p13c" onclick="qui
 <div class="card"><h3>${IC.shield} Compra segura</h3><ul class="checklist"><li>Botijão cheio, lacrado e conferido na entrega</li><li>Pague na entrega: Pix, dinheiro ou cartão</li><li>Sem taxa escondida no preço exibido</li><li>Cancele pelo WhatsApp antes da saída para entrega</li></ul></div></div>
 <div class="faq"><details><summary>Qual a diferença entre “troca” e “completo”?</summary><p><b>Troca:</b> você devolve o botijão vazio e paga somente o cheio — é o mais barato. <b>Completo:</b> você compra o botijão cheio, sem devolver nenhum vazio.</p></details><details><summary>A válvula e a mangueira vêm junto?</summary><p>Não. Por segurança, válvula e mangueira são itens separados. Se precisar, adicione o <b>Kit instalação</b> (válvula Aliança + mangueira + 2 braçadeiras) ao pedido.</p></details><details><summary>Quanto tempo demora a entrega?</summary><p>Em horário de atendimento, a previsão é de ${INFO.prazo}. Em horários de pico o prazo pode variar — confirmamos tudo no WhatsApp.</p></details><details><summary>Posso pagar no cartão ou pedir troco?</summary><p>Sim. Aceitamos Pix, dinheiro (informe no pedido o valor para troco) e cartão na entrega.</p></details></div></section>
 
-<footer class="ft"><div><img class="ft-logo" src="img/logo.png" alt="Sávio Gás"><br><b>Sávio Gás</b><br><span>Gás de cozinha com entrega em Jaraguá do Sul · SC</span><br><span>CNPJ 06.941.662/0001-42</span></div><div><b>Telefone</b><br><a href="tel:+554733713377">(47) 3371-3377</a><br><b>WhatsApp</b><br><a href="#" onclick="wa(D.phone,'Olá, Sávio Gás!');return false">(47) 98494-2485</a></div><div><b>Horário</b><br><span>${INFO.horario}</span><br><span class="${o.open?'ok-t':'warn-t'}">${o.open?'● Aberto agora':'● Fechado agora — '+o.txt}</span></div><div><b>Área de entrega</b><br><span>Jaraguá do Sul e bairros próximos</span><br><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Sávio Gás Jaraguá do Sul SC')}">Ver no Google Maps</a></div></footer><div class="cp">© ${new Date().getFullYear()} Sávio Gás. Todos os direitos reservados.</div>
+<footer class="ft"><div><img class="ft-logo" src="img/logo.png" alt="Sávio Gás"><br><b>Sávio Gás</b><br><span>Gás de cozinha com entrega em Jaraguá do Sul · SC</span><br><span>CNPJ 06.941.662/0001-42</span></div><div><b>Telefone</b><br><a href="tel:+554733713377">(47) 3371-3377</a><br><b>WhatsApp</b><br><a href="#" onclick="wa(D.phone,'Olá, Sávio Gás!');return false">(47) 98494-2485</a></div><div><b>Horário</b><br><span>${INFO.horario}</span><br><span class="${o.open?'ok-t':'warn-t'}">${o.open?'● Aberto agora':'● Fechado agora — '+o.txt}</span></div><div><b>Área de entrega</b><br><span>Jaraguá do Sul e bairros próximos</span><br><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Sávio Gás Jaraguá do Sul SC')}">Ver no Google Maps</a></div></footer><div class="cp">© ${new Date().getFullYear()} Sávio Gás. Todos os direitos reservados. · <a href="#rastreio">Rastrear pedido</a> · <a href="#privacidade">Política de Privacidade</a></div>
 
 <div id="cartbar" class="cartbar" style="display:none"><span id="cartbarTot"></span><button type="button" class="btn ac" onclick="document.getElementById('pedido').scrollIntoView({behavior:'smooth'})">Ver pedido e finalizar</button></div>
 <nav class="mobilebar" aria-label="Ações rápidas"><a href="tel:+554733713377">${IC.phone}<span>Ligar</span></a><a href="#" onclick="wa(D.phone,'Olá, Sávio Gás! Quero fazer um pedido.');return false">${IC.wa}<span>WhatsApp</span></a><a href="#pedido" class="mb-pedir" onclick="$('pedido').scrollIntoView({behavior:'smooth'});return false">${IC.moto}<span>Pedir gás</span></a></nav>`}
+
+/* ===== Páginas públicas: Privacidade (LGPD) e Rastreio de pedido ===== */
+function pageHead(t,s){return`<div class="pagehead"><div class="eyebrow">Sávio Gás</div><h1>${t}</h1>${s?`<p>${s}</p>`:''}</div>`}
+function Privacidade(){const tel=D.phone||'5547984942485';
+ return`<div class="pagewrap">${pageHead('Política de Privacidade','Como tratamos os dados de quem pede pelo site — em linguagem simples, conforme a Lei Geral de Proteção de Dados (LGPD).')}
+ <div class="card pagecard">
+ <h3>1. Quais dados coletamos</h3><p>Apenas o necessário para o seu pedido: <b>nome, telefone/WhatsApp e endereço de entrega</b> (e, se você informar, ponto de referência, observações, forma de pagamento e valor para troco). Não pedimos cadastro, senha nem dados de cartão — o pagamento é feito na entrega.</p>
+ <h3>2. Para que usamos</h3><p>Preparar e entregar o pedido, entrar em contato pelo WhatsApp sobre o pedido (confirmação, saída para entrega, troco) e cumprir obrigações fiscais. O “pedir de novo” guarda esses dados **somente no seu aparelho/navegador** para facilitar o próximo pedido.</p>
+ <h3>3. Com quem compartilhamos</h3><p>Com ninguém para fins comerciais. Os dados ficam nos nossos sistemas de pedido (Supabase) e são usados nas conversas do WhatsApp entre você e a loja. Entregadores veem apenas o necessário para a sua entrega.</p>
+ <h3>4. Por quanto tempo guardamos</h3><p>Enquanto a relação comercial e as obrigações legais exigirem. Você pode pedir a exclusão a qualquer momento (item 5) — os registros fiscais obrigatórios são mantidos pelo prazo legal.</p>
+ <h3>5. Seus direitos (LGPD, art. 18)</h3><p>Você pode confirmar se temos seus dados, corrigi-los, pedir a exclusão ou revogar o consentimento. É só chamar a gente:</p>
+ <p><a class="btn w" href="#" onclick="wa(D.phone,'Olá, Sávio Gás! Quero falar sobre meus dados pessoais (LGPD).');return false">Falar no WhatsApp</a> <a class="btn s" href="tel:+554733713377">Ligar (47) 3371-3377</a></p>
+ <h3>6. Segurança</h3><p>As informações circulam com criptografia (HTTPS) e o acesso ao painel é restrito à equipe autorizada.</p>
+ <p class="mu">Última atualização: dezembro de 2026 · Sávio Gás — Jaraguá do Sul/SC · CNPJ 06.941.662/0001-42</p>
+ <p><a href="#loja">← Voltar para a loja</a></p></div></div>`}
+function Rastreio(){const id=(location.hash.split('/')[1]||'').replace(/\D/g,'');
+ const gl=(D.info&&D.info.glink)||'';
+ return`<div class="pagewrap">${pageHead('Acompanhar meu pedido','Veja em que etapa está a sua entrega.')}
+ <div class="card pagecard"><label for="rastNum">Número do pedido (vem na confirmação)</label>
+ <div class="cepw"><input id="rastNum" inputmode="numeric" placeholder="Ex.: 123" value="${E(id)}"><button class="s" onclick="buscarRastreio($('rastNum').value)">Buscar</button></div>
+ <div id="rastOut">${id?'<p class="mu">Toque em Buscar para ver o andamento.</p>':''}</div>
+ <hr style="border:0;border-top:1px solid var(--bd);margin:16px 0">
+ <p><b>Terminou sua entrega?</b> Sua avaliação ajuda a gente a melhorar:</p>
+ <p style="display:flex;gap:8px;flex-wrap:wrap">${gl?`<a class="btn ac" target="_blank" rel="noopener" href="${E(gl)}">⭐ Avaliar no Google</a>`:''}<button class="btn w" onclick="wa(D.phone,'Olá, Sávio Gás! Acabei de receber meu pedido. Quero deixar uma avaliação 👍')">Avaliar pelo WhatsApp</button></p>
+ <p class="mu">Não achou o número? Chame no WhatsApp que a gente localiza seu pedido na hora.</p></div></div>
+`}
+function buscarRastreio(n){n=String(n||'').replace(/\D/g,'');const out=$('rastOut');if(!out)return;if(!n){out.innerHTML='<p class="warn">Informe o número do pedido.</p>';return}
+ out.innerHTML='<p class="mu">Buscando…</p>';
+ const show=o=>{if(!o){out.innerHTML=`<div class="warn">Não localizamos o pedido <b>#${E(n)}</b> por aqui. Chame no WhatsApp (47) 98494-2485 que a gente confirma na hora.</div><button class="btn w" onclick="wa(D.phone,'Olá, Sávio Gás! Quero acompanhar o pedido #${E(n)}.')">Perguntar no WhatsApp</button>`;return}
+  if(o.status==='Cancelado'){out.innerHTML=`<div class="warn"><b>Pedido #${o.id} — cancelado.</b><br>Qualquer dúvida, chame a gente no WhatsApp.</div>`;return}
+  const cur=SC[o.status]||0,steps=ST.filter(x=>x!=='Cancelado');
+  out.innerHTML=`<div class="track"><b>Pedido #${o.id}</b> · ${E(o.name)}<br><span class="mu">${E(prod(o.pid).n)} x${o.qty} · ${R(o.total)} · ${E(o.pay)}</span></div>`+
+   steps.map((x,i)=>`<div class="tstep ${i<=cur?'done':''} ${i===cur?'now':''}"><span class="tdot">${i<cur?'✓':i+1}</span><span>${x}${i===cur?' — <b>você está aqui</b>':''}</span></div>`).join('')+
+   `<p class="mu">Previsão: ${INFO.prazo} em horário de atendimento. Dúvidas? <a href="tel:+5547984942485">(47) 98494-2485</a></p>`};
+ const local=D.orders.find(x=>x.id===+n);
+ sb.from('orders').select('*').eq('id',+n).maybeSingle().then(r=>show(r.data?mapO(r.data):local)).catch(()=>show(local))}
+
 /* LOGIN */
 function login(){return ME?'<div class="card login">Esta conta não tem permissão de administrador.<br><br><button class="sm s" onclick="out()">Sair</button></div>':loginForm('Painel da empresa','Acesso restrito à equipe.')}
 /* ADMIN */
-const TGROUPS=[['Hoje',[['Painel','📊'],['Pedidos','🧾'],['Venda no balcão','🏪']]],['Clientes',[['Clientes','👥'],['Marketing','📣']]],['Gestão',[['Estoque','📦'],['Entregadores','🛵'],['Financeiro','💰']]],['Ajustes',[['Preços e ajustes','⚙️']]]];
+const _sv=(inner)=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const AICO={
+ 'Painel':_sv('<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>'),
+ 'Pedidos':_sv('<path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M9 8h6M9 12h6"/>'),
+ 'Venda no balcão':_sv('<path d="M4 7l1-2h14l1 2M4 7v13h16V7M4 7h16M9 20v-5h6v5"/>'),
+ 'Clientes':_sv('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5M16 5.2a3.5 3.5 0 0 1 0 5.6M17.5 15.2c2 .6 3.4 2.2 4 4.8"/>'),
+ 'Marketing':_sv('<path d="M3 11v3l4 1 2 5h2l-1.8-4.8L20 19V5L7 10H3z"/><path d="M7 14v4"/>'),
+ 'Estoque':_sv('<path d="M3 8l9-4 9 4v8l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v8"/>'),
+ 'Entregadores':_sv('<circle cx="5.5" cy="17.5" r="3.2"/><circle cx="18.5" cy="17.5" r="3.2"/><path d="M5.5 17.5 9 10h4l2.5 4.5M13 10l1.5-4h2M15.5 14.5H18.5"/>'),
+ 'Financeiro':_sv('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+ 'Preços e ajustes':_sv('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5 5l2.1 2.1M16.9 16.9L19 19M19 5l-2.1 2.1M7.1 16.9L5 19"/>')};
+const TGROUPS=[['Hoje',[['Painel',''],['Pedidos',''],['Venda no balcão','']]],['Clientes',[['Clientes',''],['Marketing','']]],['Gestão',[['Estoque',''],['Entregadores',''],['Financeiro','']]],['Ajustes',[['Preços e ajustes','']]]];
 const TABDESC={'Painel':'Resumo do dia — vendas, pedidos pendentes e alertas que precisam da sua atenção.','Pedidos':'Todos os pedidos recebidos, com cliente, endereço, pagamento e entregador.','Venda no balcão':'Lançamento de vendas feitas na loja, para o cliente que busca pessoalmente.','Clientes':'Base de clientes, histórico de compras e lembrete de recompra.','Marketing':'Textos prontos de promoção e mensagens para divulgar no WhatsApp e nas redes.','Estoque':'Botijões cheios e vazios, entradas, saídas e contagem de inventário.','Entregadores':'Equipe de entrega, mapa ao vivo e acesso de cada entregador.','Financeiro':'Faturamento, custos, despesas e lucro estimado por período.','Preços e ajustes':'Preços de venda da loja, custos dos produtos e WhatsApp da empresa.'};
-function admin(){return`<div class="app"><aside class="tabs"><div class="sidebrand">Painel<br><span>Sávio Gás</span></div>${TGROUPS.map(([g,ts])=>`<div class="tgrp">${g}</div>`+ts.map(([t,i])=>`<button class="tabbtn ${t===tab?'on':''}" onclick="goTab('${t}')"><span class="tico" aria-hidden="true">${i}</span><span class="tlab">${t}</span></button>`).join('')).join('')}<div class="sidefoot">🕐 ${INFO.horario}<br>🌙 ${INFO.plantao}</div></aside><div class="adminmain"><div class="admhead"><div><div class="eyebrow">Administração</div><h1>${tab}</h1><p>${TABDESC[tab]}</p></div></div>`+({Painel,Pedidos,'Venda no balcão':Portaria,Entregadores,Clientes,Marketing,Financeiro,Estoque,'Preços e ajustes':Config}[tab])()+'</div></div>'}
+function admin(){if(ATEND&&!['Pedidos','Clientes','Estoque'].includes(tab))tab='Pedidos';
+ const pend=ng(D.orders.filter(o=>['Novo pedido','Aguardando atendimento'].includes(o.status)));
+ const hojeStr=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+ const o=openNow();
+ const badges={'Pedidos':pend};
+ return`<div class="app adm"><aside class="tabs">
+ <div class="sidebrand">${LOGO?`<img src="${LOGO}" alt="Sávio Gás" class="side-logo">`:''}<div class="sidebrand-tx"><b>Painel</b><span>Sávio Gás</span>${ME?`<small>${E(ME.email)}</small>`:''}</div></div>
+ ${(ATEND?TGROUPS.map(([g,ts])=>[g,ts.filter(([t])=>['Pedidos','Clientes','Estoque'].includes(t))]).filter(x=>x[1].length):TGROUPS).map(([g,ts])=>`<div class="tgrp">${g}</div>`+ts.map(([t])=>`<button class="tabbtn ${t===tab?'on':''}" onclick="goTab('${t}')"><span class="tico" aria-hidden="true">${AICO[t]||''}</span><span class="tlab">${t}</span>${badges[t]?`<span class="navbadge" title="${badges[t]} aguardando atendimento">${badges[t]}</span>`:''}</button>`).join('')).join('')}
+ <div class="sidefoot"><span class="side-status ${o.open?'on':''}"><i></i>${o.open?'Aberto agora':'Fechado'} · ${E(o.txt)}</span><br>${E(INFO.horario)}<br><span class="side-plantao">${E(INFO.plantao)}</span></div>
+ </aside><div class="adminmain">
+ <div class="admhead"><div class="admhead-main"><div class="eyebrow">Administração · ${hojeStr}</div><h1>${tab}</h1><p>${TABDESC[tab]}</p></div>
+ <div class="adm-actions"><a class="btn s sm" href="#loja">Ver loja</a><button class="s sm" onclick="loadAll().then(()=>{render();toast('Dados atualizados')})">↻ Atualizar</button>${ME?`<button class="s sm" onclick="out()">Sair</button>`:''}</div></div>`
+ +({Painel,Pedidos,'Venda no balcão':Portaria,Entregadores,Clientes,Marketing,Financeiro,Estoque,'Preços e ajustes':Config}[tab])()+'</div></div>'}
 const today=()=>D.orders.filter(o=>day(o.ts)===day(Date.now())),done=l=>l.filter(o=>o.status==='Entregue');
 const csR=l=>l.reduce((s,x)=>s+x.price*x.qty,0),csToday=()=>(D.cs||[]).filter(x=>day(x.ts)===day(Date.now()));
 function Painel(){const t=today(),d=done(t),now=new Date(),top={},st={};
@@ -268,29 +386,93 @@ function Painel(){const t=today(),d=done(t),now=new Date(),top={},st={};
  const rev=d.reduce((s,o)=>s+o.total,0),low=D.prods.filter(p=>!isAcc(p.id)&&D.stock[p.id]&&D.stock[p.id].f<=mnOf(p)),pend=D.orders.filter(o=>['Novo pedido','Aguardando atendimento'].includes(o.status)),sem=D.orders.filter(o=>['Aguardando entregador','Em preparação'].includes(o.status)&&!o.courier),live=D.couriers.filter(c=>LOC[c.id]&&(Date.now()-Date.parse(LOC[c.id].ts))<18e4).length;
  const mcs=(D.cs||[]).filter(x=>{const y=new Date(x.ts);return y.getMonth()===now.getMonth()&&y.getFullYear()===now.getFullYear()});
  const cards=[['Pedidos hoje',ng(t)],['Pendentes',ng(pend)],['Em entrega',ng(t.filter(o=>o.status==='Saiu para entrega'))],['Concluídas hoje',ng(d)],['Faturamento hoje',R(rev+csR(csToday()))],['Venda no balcão hoje',csToday().reduce((s,x)=>s+x.qty,0)+' un · '+R(csR(csToday()))],['Ticket médio',d.length?R(rev/ng(d)):'—'],['Faturamento do mês',R(mo.reduce((s,o)=>s+o.total,0)+csR(mcs))],['Entregadores ao vivo',live+' / '+D.couriers.length]];
- return`<div class="kph"><div class="card"><div class="mu">Faturamento hoje</div><div class="k">${cards[4][1]}</div></div><div class="card"><div class="mu">Pedidos pendentes</div><div class="k">${cards[1][1]}</div></div><div class="card"><div class="mu">Em entrega</div><div class="k">${cards[2][1]}</div></div></div><div class="kp">${cards.filter((c,i)=>![1,2,4].includes(i)).map(([a,b])=>`<div class="card"><div class="mu">${a}</div><div class="k">${b}</div></div>`).join('')}</div>
-<h2 class="t">Alertas</h2>${low.map(p=>`<button class="alertlink" onclick="goTab('Estoque')">${D.stock[p.id].f<0?'Estoque NEGATIVO':'Estoque baixo'}: ${p.n} (${D.stock[p.id].f} cheios, mínimo ${mnOf(p)}) → abrir estoque</button>`).join('')}${ng(pend)?`<button class="alertlink" onclick="goTab('Pedidos')">${ng(pend)} pedido(s) aguardando atendimento → abrir pedidos</button>`:''}${ng(sem)?`<button class="alertlink" onclick="goTab('Pedidos')">${ng(sem)} pedido(s) sem entregador atribuído → atribuir</button>`:''}${!low.length&&!ng(pend)&&!ng(sem)?'<span class="mu">Nenhum alerta. Tudo certo ✅</span>':''}
-<div class="grid"><div><h2 class="t">Hoje por status</h2><div class="card">${Object.entries(st).map(([k,n])=>`${bg(k)} <b>${n}</b>`).join('<br>')||'<span class="mu">Nenhum pedido hoje.</span>'}</div></div><div><h2 class="t">Mais vendidos</h2><div class="card">${Object.entries(top).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`${prod(k).n}: <b>${n}</b>`).join('<br>')||'<span class="mu">Sem vendas ainda.</span>'}</div></div></div>
-<h2 class="t">Últimos pedidos</h2><div class="wrap"><table>${[...D.orders].reverse().slice(0,6).map(o=>`<tr><td>#${o.id}<br><span class="mu">${fd(o.ts)}</span></td><td>${E(o.name)}</td><td>${o.qty}x ${prod(o.pid).n}</td><td>${R(o.total)}</td><td>${bg(o.status)}</td></tr>`).join('')||'<tr><td class="mu">Nenhum pedido ainda.</td></tr>'}</table></div>`}
+ const totHoje=Math.max(1,t.length),topMax=Math.max(1,...Object.values(top));
+ const semN=ng(sem),alertas=low.length+ng(pend)+semN;
+ return`<div class="kph">
+ <div class="card kpi-hero"><div class="mu">Faturamento hoje</div><div class="k">${cards[4][1]}</div><div class="kpi-sub">entregas + balcão · ticket médio ${cards[6][1]}</div></div>
+ <div class="card kpi-hero kpi-warn"><div class="mu">Pedidos pendentes</div><div class="k">${cards[1][1]}</div><div class="kpi-sub">${semN?semN+' sem entregador':'todos com entregador atribuído'}</div></div>
+ <div class="card kpi-hero kpi-ok"><div class="mu">Em entrega</div><div class="k">${cards[2][1]}</div><div class="kpi-sub">${live} entregador(es) ao vivo</div></div></div>
+ <div class="kp">${cards.filter((c,i)=>![1,2,4].includes(i)).map(([a,b])=>`<div class="card"><div class="mu">${a}</div><div class="k">${b}</div></div>`).join('')}</div>
+ <div class="adm-quick"><button class="ac" onclick="goTab('Pedidos')">＋ Novo pedido</button><button class="s" onclick="goTab('Venda no balcão')">Registrar venda no balcão</button><button class="s" onclick="goTab('Entregadores')">Mapa dos entregadores</button><button class="s" onclick="csv()">⬇ Exportar CSV</button></div>
+ <div class="adm-sec"><div class="adm-sec-head"><h2>Alertas ${alertas?`<span class="navbadge">${alertas}</span>`:''}</h2><span class="mu">o que precisa da sua atenção agora</span></div>
+ ${low.map(p=>`<button class="alertlink" onclick="goTab('Estoque')"><span>${D.stock[p.id].f<0?'🔴 Estoque NEGATIVO':'🟠 Estoque baixo'}: <b>${E(p.n)}</b> (${D.stock[p.id].f} cheios · mínimo ${mnOf(p)})</span><span class="alert-go">abrir estoque →</span></button>`).join('')}${ng(pend)?`<button class="alertlink" onclick="goTab('Pedidos')"><span>🟠 <b>${ng(pend)} pedido(s)</b> aguardando atendimento</span><span class="alert-go">abrir pedidos →</span></button>`:''}${semN?`<button class="alertlink" onclick="goTab('Pedidos')"><span>🟠 <b>${semN} pedido(s)</b> sem entregador atribuído</span><span class="alert-go">atribuir →</span></button>`:''}${!alertas?'<div class="emptyok">✓ Nenhum alerta. Tudo certo.</div>':''}</div>
+ <div class="grid adm-cols">
+ <div class="adm-sec"><div class="adm-sec-head"><h2>Hoje por status</h2><span class="mu">${t.length} pedido(s) hoje</span></div><div class="card statlist">${ST.map(s=>{const n=t.filter(o=>o.status===s).length;return`<div class="statrow">${bg(s)}<div class="statbar"><i style="width:${n/totHoje*100}%"></i></div><b>${n}</b></div>`}).join('')}</div></div>
+ <div class="adm-sec"><div class="adm-sec-head"><h2>Mais vendidos</h2><span class="mu">histórico de entregas</span></div><div class="card statlist">${Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,n])=>`<div class="statrow"><span class="statname">${E(prod(k).n)}</span><div class="statbar"><i style="width:${n/topMax*100}%"></i></div><b>${n}</b></div>`).join('')||'<span class="mu">Sem vendas ainda.</span>'}</div></div></div>
+ <div class="adm-sec"><div class="adm-sec-head"><h2>Últimos pedidos</h2><button class="sm s" onclick="goTab('Pedidos')">ver todos →</button></div><div class="wrap"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>Item</th><th>Pagamento</th><th>Valor</th><th>Status</th></tr></thead><tbody>${[...D.orders].reverse().slice(0,6).map(o=>`<tr><td>#${o.id}<br><span class="mu">${fd(o.ts)}</span></td><td><b>${E(o.name)}</b><br><span class="mu">${E(o.addr||'')}</span></td><td>${o.qty}x ${E(prod(o.pid).n)}</td><td>${E(o.pay)}</td><td><b>${R(o.total)}</b></td><td>${bg(o.status)}</td></tr>`).join('')||'<tr><td colspan=6 class="mu">Nenhum pedido ainda.</td></tr>'}</tbody></table></div></div>`}
+function imprimirPedido(id){const o=D.orders.find(x=>x.id===id);if(!o)return;const g=grpOf(o),tot=grpTot(g),ch=grpChange(g);
+ const w=window.open('','_blank');if(!w){toast('Permita pop-ups para imprimir');return}
+ w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Pedido ${g.map(x=>'#'+x.id).join(' e ')}</title><style>body{font:14px system-ui;margin:24px;color:#111}h1{font-size:20px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border:1px solid #ccc;padding:8px;text-align:left}.tot{font-size:18px;font-weight:800}@media print{button{display:none}}</style></head><body><h1>Sávio Gás — Pedido ${g.map(x=>'#'+x.id).join(' e ')}</h1><div>${fd(o.ts)} · ${E(o.status)}</div><p><b>Cliente:</b> ${E(o.name)}<br><b>Telefone:</b> ${E(o.phone)}<br><b>Endereço:</b> ${E(o.addr)}${cleanRef(o)?'<br><b>Referência:</b> '+E(cleanRef(o)):''}${o.notes?'<br><b>Obs.:</b> '+E(o.notes):''}</p><table><tr><th>Item</th><th>Qtd</th><th>Valor</th></tr>${g.map(x=>`<tr><td>${E(prod(x.pid).n)}</td><td>${x.qty}</td><td>${R(x.total)}</td></tr>`).join('')}</table><p>Pagamento: <b>${E(o.pay)}</b>${ch>tot?` · Troco para ${R(ch)} (levar ${R(ch-tot)})`:''}</p><p class="tot">Total: ${R(tot)}</p><button onclick="window.print()">Imprimir</button><script>setTimeout(()=>window.print(),300)<\/script></body></html>`);
+ w.document.close()}
 function waO(id){const o=D.orders.find(x=>x.id===id),m={'Saiu para entrega':'saiu para entrega e já está a caminho','Em preparação':'está sendo preparado','Entregue':'foi entregue. Obrigado pela preferência!','Cancelado':'foi cancelado'}[o.status]||'foi recebido';wa(o.phone,'Olá, '+String(o.name).split(' ')[0]+'! Aqui é da Sávio Gás. Seu pedido '+grpOf(o).map(x=>'#'+x.id).join(' e ')+' '+m+'.')}
 function Pedidos(){const q=OF.q.toLowerCase(),L=uniq([...D.orders].reverse()).filter(g=>g.some(o=>(!OF.s||o.status===OF.s)&&(!q||(o.name+' '+o.phone+' '+o.addr+' '+o.id).toLowerCase().includes(q))));
- return`<details ${PF.id||PF.n?'open':''} class="card" style="margin-bottom:12px"><summary><b>＋ Novo pedido (telefone / balcão)</b></summary>${FORM(1)}</details>
-<div class="card" style="margin-bottom:12px"><div class="grid"><div><label>Status</label><select onchange="OF.s=this.value;render()"><option value="">Todos</option>${ST.map(s=>`<option ${s===OF.s?'selected':''}>${s}</option>`).join('')}</select></div><div><label>Buscar</label><input value="${E(OF.q)}" placeholder="nome, telefone, endereço, nº" onchange="OF.q=this.value.trim();render()"></div></div><span class="mu">${L.length} pedido(s)</span></div>
-<div class="wrap"><table><tr><th>#</th><th>Cliente</th><th>Endereço</th><th>Pedido</th><th>Pagamento</th><th>Status</th><th>Entregador</th></tr>${L.map(g=>{const o=g[0],tot=grpTot(g),ch=grpChange(g),sts=[...new Set(g.map(x=>x.status))],cos=[...new Set(g.map(x=>x.courier||''))],rf=cleanRef(o);return`<tr><td>${g.map(x=>'#'+x.id).join('<br>')}<br><span class="mu">${fd(o.ts)}</span></td><td><b>${E(o.name)}</b><br><span class="mu"><a href="tel:${dg(o.phone)}">${E(o.phone)}</a></span><br><button class="sm g" onclick="waO(${o.id})">WhatsApp</button></td><td><span class="mu">${E(o.addr)}${rf?'<br>Ref.: '+E(rf):''}${o.notes?'<br>Obs.: '+E(o.notes):''}</span></td><td>${g.map(x=>x.qty+'x '+E(prod(x.pid).n)).join('<br>')}<br><b>${R(tot)}</b>${g.length>1?'<br><span class="badge b1">entregar juntos</span>':''}</td><td>${E(o.pay)}${ch?'<br>troco p/ '+R(ch)+'<br><span class="mu">levar '+R(ch-tot)+'</span>':''}</td><td>${sts.map(bg).join(' ')}<select onchange="setSt(${o.id},this.value)" style="margin:6px 0 0">${sts.length>1?'<option selected disabled>— vários —</option>':''}${ST.map(s=>`<option ${sts.length===1&&s===sts[0]?'selected':''}>${s}</option>`).join('')}</select></td><td><select onchange="setCo(${o.id},this.value)" style="margin:0"><option value="">—</option>${D.couriers.map(c=>`<option value="${c.id}" ${cos.length===1&&o.courier==c.id?'selected':''}>${E(c.n)}</option>`).join('')}</select></td></tr>`}).join('')||'<tr><td colspan=7 class="mu">Nenhum pedido encontrado.</td></tr>'}</table></div>`}
+ const grupos=uniq([...D.orders].reverse()),cnt=s=>s?grupos.filter(g=>g.some(o=>o.status===s)).length:grupos.length;
+ return`<details ${PF.id||PF.n?'open':''} class="card adm-neworder" style="margin-bottom:12px"><summary><b>＋ Novo pedido (telefone / balcão)</b><span class="mu">lançamento manual pela equipe</span></summary>${FORM(1)}</details>
+<div class="card adm-toolbar"><div class="chiprow" role="group" aria-label="Filtrar por status"><button class="chipf ${!OF.s?'on':''}" onclick="OF.s='';render()">Todos <span>${cnt('')}</span></button>${ST.map(s=>`<button class="chipf ${OF.s===s?'on':''}" onclick="OF.s='${s}';render()">${s} <span>${cnt(s)}</span></button>`).join('')}</div>
+<div class="adm-search"><label>Buscar</label><input value="${E(OF.q)}" placeholder="nome, telefone, endereço, nº do pedido" onchange="OF.q=this.value.trim();render()"></div>
+<span class="mu">${L.length} pedido(s)${OF.s?' em “'+E(OF.s)+'”':''}</span></div>
+<div class="wrap"><table><thead><tr><th>#</th><th>Cliente</th><th>Endereço</th><th>Pedido</th><th>Pagamento</th><th>Status</th><th>Entregador</th></tr></thead><tbody>${L.map(g=>{const o=g[0],tot=grpTot(g),ch=grpChange(g),sts=[...new Set(g.map(x=>x.status))],cos=[...new Set(g.map(x=>x.courier||''))],rf=cleanRef(o);return`<tr><td>${g.map(x=>'#'+x.id).join('<br>')}<br><span class="mu">${fd(o.ts)}</span></td><td><b>${E(o.name)}</b><br><span class="mu"><a href="tel:${dg(o.phone)}">${E(o.phone)}</a></span><br><button class="sm g" onclick="waO(${o.id})">WhatsApp</button> <button class="sm s" onclick="imprimirPedido(${o.id})">Imprimir</button></td><td><span class="mu">${E(o.addr)}${rf?'<br>Ref.: '+E(rf):''}${o.notes?'<br>Obs.: '+E(o.notes):''}</span></td><td>${g.map(x=>x.qty+'x '+E(prod(x.pid).n)).join('<br>')}<br><b>${R(tot)}</b>${g.length>1?'<br><span class="badge b1">entregar juntos</span>':''}</td><td>${E(o.pay)}${ch?'<br>troco p/ '+R(ch)+'<br><span class="mu">levar '+R(ch-tot)+'</span>':''}</td><td>${sts.map(bg).join(' ')}<select onchange="setSt(${o.id},this.value)" style="margin:6px 0 0">${sts.length>1?'<option selected disabled>— vários —</option>':''}${ST.map(s=>`<option ${sts.length===1&&s===sts[0]?'selected':''}>${s}</option>`).join('')}</select></td><td><select onchange="setCo(${o.id},this.value)" style="margin:0"><option value="">—</option>${D.couriers.map(c=>`<option value="${c.id}" ${cos.length===1&&o.courier==c.id?'selected':''}>${E(c.n)}</option>`).join('')}</select></td></tr>`}).join('')||'<tr><td colspan=7 class="mu">Nenhum pedido encontrado.</td></tr>'}</tbody></table></div>`}
 function setCo(id,c){const o=D.orders.find(x=>x.id===id),g=grpOf(o);g.forEach(x=>{x.courier=c?+c:null;if(c&&['Novo pedido','Aguardando atendimento','Aguardando entregador'].includes(x.status))x.status='Em preparação'});putMany(g);render()}
-function setSt(id,s){const o=D.orders.find(x=>x.id===id),g=grpOf(o);if(g.every(x=>x.status===s))return;g.forEach(x=>{x.status=s});putMany(g);render()}
-async function drawMap(){const el=$('map');if(!el)return;if(!window.L){await loadLeaflet()}if(!window.L)return;if(MAP){MAP.remove();MAP=null}
- try{MAP=L.map(el).setView(MV?MV.c:[-26.4857,-49.0666],MV?MV.z:12);
- L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(MAP);
- const pts=[];D.couriers.forEach(c=>{const l=LOC[c.id];if(!l||l.lat==null)return;const m=(Date.now()-Date.parse(l.ts))/6e4,live=m<3,ll=[+l.lat,+l.lng];pts.push(ll);
-  L.circleMarker(ll,{radius:10,color:'#fff',weight:3,fillColor:live?'#16a34a':'#7a8599',fillOpacity:1}).addTo(MAP).bindTooltip(E(c.n)+(live?' · ao vivo':' · há '+Math.round(m)+' min'),{permanent:true,direction:'top',offset:[0,-8]})});
- if(!MV&&pts.length)MAP.fitBounds(pts,{padding:[50,50],maxZoom:16});
- MAP.on('moveend',()=>{const c=MAP.getCenter();MV={c:[c.lat,c.lng],z:MAP.getZoom()}});setTimeout(()=>{if(MAP)MAP.invalidateSize()},250)
- }catch(e){el.innerHTML='<p class="warn">Erro ao desenhar o mapa: '+E(String(e.message||e))+'</p>'}}
+function ask3(m,simMsg,cbSim,cbSo){_pendCb=null;let d=$('cfmbox');if(!d){d=document.createElement('div');d.id='cfmbox';document.body.appendChild(d)}
+ d.innerHTML=`<div class="cfmov"><div class="card cfmcard" role="alertdialog" aria-label="Confirmação"><p style="margin-top:0">${m}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="g sm" id="ask3sim">${simMsg}</button><button class="s sm" id="ask3so">Só alterar, sem avisar</button><button class="s sm" id="ask3no">Cancelar</button></div></div></div>`;
+ const close=()=>{d.innerHTML=''};
+ $('ask3sim').onclick=()=>{close();cbSim()};$('ask3so').onclick=()=>{close();cbSo()};$('ask3no').onclick=()=>{close();render()}}
+function setSt(id,s){const o=D.orders.find(x=>x.id===id),g=grpOf(o);if(g.every(x=>x.status===s))return;
+ const avisaTxt={'Saiu para entrega':'saiu para entrega','Entregue':'foi entregue','Cancelado':'foi cancelado'}[s];
+ const apply=avisar=>{g.forEach(x=>{x.status=s});putMany(g).then(()=>{if(avisar)waO(id)});render()};
+ if(avisaTxt)ask3('O pedido '+g.map(x=>'#'+x.id).join(' e ')+' '+avisaTxt+'. Deseja avisar o cliente no WhatsApp agora?','Alterar e avisar no WhatsApp',()=>apply(true),()=>apply(false));
+ else apply(false)}
+let CMARK=null; /* marcadores do mapa (camada reutilizável) */
+function focusCourier(id){const l=LOC[id],c=D.couriers.find(x=>x.id===id);if(!l||l.lat==null){toast('Este entregador não está compartilhando localização');return}
+ const me=$('map');if(me)me.scrollIntoView({behavior:'smooth',block:'center'});
+ if(MAP&&window.L){const ll=[+l.lat,+l.lng];MAP.flyTo(ll,Math.max(MAP.getZoom(),15),{duration:.7});setTimeout(()=>{const mk=MAP._byId&&MAP._byId[id];if(mk)mk.openPopup()},750)}
+ else window.open('https://www.google.com/maps?q='+ +l.lat+','+ +l.lng,'_blank')}
+async function drawMap(){let el=$('map');if(!el)return;if(!window.L){await loadLeaflet()}if(!window.L){const st=$('mapst');if(st)st.textContent='⚠️ A biblioteca do mapa (Leaflet) não carregou. Verifique a internet e tente de novo.';return}
+ const mapst=m=>{const e=$('mapst');if(e)e.textContent=m};
+ try{
+  /* cria uma vez; se a aba foi recriada (outro elemento), recria o mapa */
+  if(MAP&&MAP._el!==el){const _oldCont=MAP._el;el.replaceWith(_oldCont);el=_oldCont}
+  let POSN=0;const updSta=()=>mapst(POSN?('📍 '+POSN+' entregador(es) com posição'+(D.couriers.some(c=>LOC[c.id]&&(Date.now()-Date.parse(LOC[c.id].ts))<18e4)?' · 🟢 verde = ao vivo, ⚪ cinza = última posição':' · ⚪ última posição conhecida')+' — clique num marcador para detalhes'):'Nenhum entregador compartilhando localização ainda. Eles ativam em #entregador → “Compartilhar localização”.');
+  if(!MAP){
+   MAP=L.map(el,{scrollWheelZoom:true}).setView(MV?MV.c:[-26.4857,-49.0666],MV?MV.z:13);
+   MAP._el=el;MAP._byId={};
+   const TILES=[['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri — Source: Esri, HERE, Garmin, OpenStreetMap contributors'}],['https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:19,attribution:'© OpenStreetMap France'}],['https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}]];
+   let ti=0,errs=0;
+   const addT=()=>{const t=L.tileLayer(TILES[ti][0],TILES[ti][1]).addTo(MAP);
+    t.on('tileload',()=>{mapst._tiles=1;if(POSN)updSta()});
+    t.on('tileerror',()=>{if(++errs>=4&&ti<TILES.length-1){errs=0;ti++;MAP.removeLayer(t);addT();mapst('Trocando o provedor de mapa…')}})};
+   addT();
+   CMARK=L.layerGroup().addTo(MAP);
+   MAP.on('moveend',()=>{const c=MAP.getCenter();MV={c:[c.lat,c.lng],z:MAP.getZoom()}});
+   setTimeout(()=>{try{MAP.invalidateSize()}catch(e){}},120);
+   setTimeout(()=>{const pn=el.querySelector('.leaflet-pane');if(pn&&getComputedStyle(pn).position!=='absolute')mapst('⚠️ O estilo do mapa não carregou (leaflet.css). Verifique a internet e recarregue a página.')},700);
+   setTimeout(()=>{if(el.isConnected&&!mapst._tiles&&!el.querySelector('.leaflet-tile-loaded'))mapst('⚠️ As imagens das ruas não carregaram. Verifique a internet ou um bloqueio aos servidores de mapa e toque em Recarregar posições.')},7000);
+  }
+  if(!CMARK){CMARK=L.layerGroup().addTo(MAP)}
+  CMARK.clearLayers();MAP._byId={};
+  const pts=[];
+  D.couriers.forEach(c=>{
+   const l=LOC[c.id];if(!l||l.lat==null||l.lng==null)return;
+   const lat=+l.lat,lng=+l.lng;if(!isFinite(lat)||!isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180)return;
+   const mins=(Date.now()-Date.parse(l.ts))/6e4,live=mins<3,ll=[lat,lng];pts.push(ll);
+   const ativas=D.orders.filter(o=>o.courier==c.id&&!['Entregue','Cancelado'].includes(o.status)).length;
+   const acc=+(l.acc||l.accuracy||0);
+   if(acc>0&&acc<5000)L.circle(ll,{radius:acc,color:live?'#16a34a':'#7a8599',weight:1,fillOpacity:.08}).addTo(CMARK);
+   const icon=L.divIcon({className:'courier-pin-wrap',html:`<span class="courier-pin ${live?'live':'stale'}"></span>`,iconSize:[24,24],iconAnchor:[12,12]});
+   const mk=L.marker(ll,{icon,title:c.n}).addTo(CMARK);
+   mk.bindTooltip(E(c.n)+(live?' · ao vivo':' · há '+Math.round(mins)+' min'),{direction:'top',offset:[0,-12],opacity:.95});
+   mk.bindPopup(`<b>${E(c.n)}</b><br><span style="color:${live?'#15803d':'#64748b'};font-weight:700">${live?'🟢 Ao vivo':'⚪ Última posição há '+Math.round(mins)+' min'}</span><br><span style="color:#64748b">Atualizado às ${E(fd(l.ts))}</span><br>${ativas} entrega(s) ativa(s)${c.tel?`<br>Telefone: <a href="tel:${dg(c.tel)}">${E(c.tel)}</a>`:''}<br><a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${lat},${lng}">Abrir no Google Maps →</a>`);
+   MAP._byId[c.id]=mk;
+  });
+  POSN=pts.length;mapst._ok=pts.length>0;
+  if(pts.length&&!MAP._focused){MAP._focused=1;if(pts.length===1)MAP.setView(pts[0],15);else MAP.fitBounds(pts,{padding:[55,55],maxZoom:15})}
+  updSta();
+  setTimeout(()=>{try{MAP.invalidateSize()}catch(e){}},60);
+ }catch(e){console.error(e);mapst('Erro ao desenhar o mapa: '+(e&&e.message||e));try{el.innerHTML='<p class="warn">Erro ao desenhar o mapa: '+E(String(e.message||e))+'</p>'}catch(_){}}}
 function Entregadores(){const any=D.couriers.some(c=>LOC[c.id]);
  return`<div class="card"><div class="grid"><div><label>Nome</label><input id="cn"><label>Telefone</label><input id="ct"></div><div><label>E-mail de acesso</label><input id="ce" type="email"><details class="mu"><summary><b>Liberar o acesso dele (só na primeira vez)</b></summary><ol style="margin:6px 0;padding-left:18px"><li>No Supabase, crie um usuário com esse e-mail e uma senha.</li><li>Ele entra em <b>#entregador</b> com esse e-mail e senha.</li></ol></details></div></div><button onclick="addC()">Adicionar entregador</button></div>
-<h2 class="t">Mapa ao vivo</h2><div class="card"><div id="map" style="height:380px;border-radius:14px;z-index:0"></div>${any?'':'<p class="mu">Nenhum entregador compartilhando localização ainda.</p>'}<p class="mu">Verde = ao vivo (últimos 3 min). Cinza = última posição conhecida.</p></div>
-<h2 class="t">Equipe</h2><div class="grid">${D.couriers.map(c=>{const mine=D.orders.filter(o=>o.courier==c.id);return`<div class="card"><b>${E(c.n)}</b><div class="mu">${E(c.tel||'sem telefone')}<br>${E(c.email||'')}</div>${locLine(c)}<p>${ng(mine.filter(o=>!['Entregue','Cancelado'].includes(o.status)))} ativa(s) · ${ng(mine.filter(o=>o.status==='Entregue'&&day(o.ts)===day(Date.now())))} entregue(s) hoje</p><button class="sm ${c.on?'g':'s'}" onclick="tg(${c.id})">${c.on?'Disponível':'Indisponível'}</button> ${dg(c.tel)?`<a class="btn sm s" href="tel:${dg(c.tel)}">Ligar</a> `:''}<button class="sm r" onclick="delC(${c.id})">Remover</button></div>`}).join('')||'<span class="mu">Nenhum entregador cadastrado.</span>'}</div>`}
+<div class="adm-sec-head"><h2>Mapa ao vivo</h2><button class="sm s" onclick="loadAll().then(()=>{render();toast('Posições recarregadas')})">↻ Recarregar posições</button></div><div class="card"><div id="map" style="height:400px;border-radius:14px;z-index:0;background:#e8eef7"></div><p id="mapst" class="mu">Carregando posições…</p><p class="mu">🟢 <b>Verde</b> = ao vivo (últimos 3 min) · ⚪ <b>Cinza</b> = última posição conhecida. Clique num marcador para ver os detalhes do entregador.</p></div>
+<h2 class="t">Equipe</h2><div class="grid">${D.couriers.map(c=>{const mine=D.orders.filter(o=>o.courier==c.id);return`<div class="card"><b>${E(c.n)}</b><div class="mu">${E(c.tel||'sem telefone')}<br>${E(c.email||'')}</div>${locLine(c)}<p>${ng(mine.filter(o=>!['Entregue','Cancelado'].includes(o.status)))} ativa(s) · ${ng(mine.filter(o=>o.status==='Entregue'&&day(o.ts)===day(Date.now())))} entregue(s) hoje</p>${LOC[c.id]&&LOC[c.id].lat!=null?`<button class="sm s" onclick="focusCourier(${c.id})">📍 Ver no mapa</button> `:''}<button class="sm ${c.on?'g':'s'}" onclick="tg(${c.id})">${c.on?'Disponível':'Indisponível'}</button> ${dg(c.tel)?`<a class="btn sm s" href="tel:${dg(c.tel)}">Ligar</a> `:''}<button class="sm r" onclick="delC(${c.id})">Remover</button></div>`}).join('')||'<span class="mu">Nenhum entregador cadastrado.</span>'}</div>`}
 async function tg(id){const c=D.couriers.find(x=>x.id===id);await sb.from('couriers').update({on_duty:!c.on}).eq('id',id);await loadAll();render()}
 function custs(){const m={};(D.customers||[]).forEach(c=>{m[dg(c.phone)||'id'+c.id]={...c,reg:1,os:[]}});
  D.orders.forEach(o=>{const k=dg(o.phone)||'o'+o.id,c=m[k]=m[k]||{name:o.name,phone:o.phone,addr:o.addr,ref:o.ref,os:[]};c.os.push(o);if(!c.reg){c.addr=o.addr;c.ref=o.ref}});
@@ -309,17 +491,58 @@ function Clientes(){const q=CQ.toLowerCase();CL=custs().filter(c=>!q||(c.name+' 
  return`<details ${CF.name||CF.id?'open':''} class="card" style="margin-bottom:12px"><summary><b>${CF.id?'Editar cliente':'＋ Cadastrar cliente'}</b></summary><div class="grid"><div><label>Nome</label><input id="kn" value="${E(CF.name)}"><label>Telefone / WhatsApp</label><input id="kt" inputmode="tel" value="${E(CF.phone)}"></div><div><label>Endereço</label><input id="ka" value="${E(CF.addr)}"><label>Ponto de referência</label><input id="kr" value="${E(CF.ref)}"></div></div><label>Observações</label><textarea id="ko" rows="2">${E(CF.notes)}</textarea><button onclick="saveC()">Salvar cliente</button> ${CF.id||CF.name?'<button class="s" onclick="CF={};render()">Cancelar</button>':''}</details>
 <div class="card" style="margin-bottom:12px"><label>Buscar cliente</label><input value="${E(CQ)}" onchange="CQ=this.value.trim();render()"><span class="mu">${CL.length} cliente(s)</span></div>
 <div class="wrap"><table><tr><th>Cliente</th><th>Compras</th><th>Total</th><th>Última</th><th>Ações</th></tr>${CL.map((c,i)=>{const due=c.n&&c.since>=c.iv-3&&c.since>=7;return`<tr><td><b>${E(c.name)}</b>${c.reg?' <span class="badge b0">cadastrado</span>':''}<br><span class="mu">${E(c.phone||'sem telefone')}<br>${E(c.addr||'')}${c.ref?'<br>Ref.: '+E(c.ref):''}${c.notes?'<br>Obs.: '+E(c.notes):''}</span></td><td>${c.n}${c.n>=3?' <span class="badge b5">frequente</span>':''}</td><td>${R(c.tot)}</td><td>${c.n?'há '+c.since+' dia(s)':'—'}${due?'<br><span class="badge b4">lembrar</span>':''}</td><td><button class="sm" onclick="pedC(${i})">Novo pedido</button> ${dg(c.phone)?`<button class="sm g" onclick="waC(${i})">WhatsApp</button> `:''}<button class="sm s" onclick="editC(${i})">${c.reg?'Editar':'Cadastrar'}</button>${c.reg?` <button class="sm r" onclick="delCu(${i})">Excluir</button>`:''}</td></tr>`}).join('')||'<tr><td colspan=5 class="mu">Nenhum cliente encontrado.</td></tr>'}</table></div>`}
-function Marketing(){CL=custs().filter(c=>dg(c.phone));return`<div class="card"><div class="grid"><div><label>Produto</label><select id="mp">${D.prods.map(x=>`<option value="${x.id}">${x.n}</option>`).join('')}</select><label>Promoção / oferta</label><input id="mo" placeholder="Ex.: entrega grátis hoje"></div><div><label>Ocasião</label><select id="mc"><option>Dia a dia</option><option>Dia das Mães</option><option>Natal</option><option>Inverno</option><option>Fim de semana</option></select><label>Preço promocional (opcional)</label><input id="mv" type="number"></div></div><button onclick="gen()">Gerar textos</button></div><div id="out"></div>
-<h2 class="t">Campanha para clientes</h2><div class="card"><label>Mensagem</label><textarea id="cm" rows="3">Olá! Aqui é da Sávio Gás. Temos uma oferta especial para você. Peça pelo WhatsApp!</textarea><div>${CL.map((c,i)=>`<button class="sm s" style="margin:3px" onclick="waCm(${i})">${E(c.name)}</button>`).join('')||'<span class="mu">Sem clientes cadastrados.</span>'}</div><p class="mu">O WhatsApp abre uma conversa por vez.</p></div>`}
-function gen(){const x=prod(v('mp')),o=v('mo'),oc=v('mc'),pr=R(+v('mv')||x.p),s=oc==='Dia a dia'?'':` ${oc}:`;
- const T=[`🔥${s} ${x.n} por apenas ${pr}!${o?' '+o+'.':''} Peça agora pelo WhatsApp e receba rapidinho. Sávio Gás: confiança na entrega.`,`Acabou o gás? A Sávio Gás leva até você! ${x.n} a ${pr}.${o?' 🎁 '+o+'.':''} Chame no WhatsApp.`,`📣 Post Instagram/Facebook:${s}\n${x.n} | ${pr}\n${o||'Entrega rápida e segura'}\nPeça pelo link da bio. #SavioGas #GasDeCozinha #Entrega`];
- $('out').innerHTML=T.map((t,i)=>`<div class="card" style="margin-top:10px"><pre style="white-space:pre-wrap;font:inherit;margin:0 0 10px" id="t${i}">${E(t)}</pre><button class="sm s" onclick="navigator.clipboard&&navigator.clipboard.writeText($('t${i}').textContent)">Copiar</button> <button class="sm g" onclick="wa(D.phone,$('t${i}').textContent)">WhatsApp</button></div>`).join('')}
+function campSegs(){return[['todos','Todos'],['frequentes','Frequentes (3+ compras)'],['sumidos','Sumidos (30+ dias)'],['novos','Novos (1 compra)']]}
+function segOk(c){return SEG==='todos'||(SEG==='frequentes'&&c.n>=3)||(SEG==='sumidos'&&c.since>=30)||(SEG==='novos'&&c.n<=1)}
+function copiarTelefones(){const lista=CSF.map(c=>dg(c.phone)).filter(Boolean);const txt=lista.join(', ');
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(()=>toast(lista.length+' telefone(s) copiados para a lista de transmissão'),()=>toast('Não consegui copiar'));
+ else toast(txt)}
+function baixarContatos(){const f=c=>'"'+String(c).replace(/"/g,'""')+'"';const rows=[['nome','telefone']].concat(CSF.map(c=>[c.name,c.phone]));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(f).join(';')).join('\n')],{type:'text/csv'}));a.download='contatos-campanha-savio-gas.csv';a.click()}
+function compartilharTxt(i){const t=$('t'+i)?$('t'+i).textContent:'';if(navigator.share)navigator.share({text:t}).catch(()=>{});else if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>toast('Texto copiado — cole onde quiser'))}
+function Marketing(){CL=custs().filter(c=>dg(c.phone));CSF=CL.filter(segOk);
+ const segBtns=campSegs().map(([k,n])=>`<button class="chipf ${SEG===k?'on':''}" onclick="CMTXT=v('cm');SEG='${k}';render()">${n} <span>${CL.filter(c=>SEG==='todos'?true:(k==='frequentes'?c.n>=3:k==='sumidos'?c.since>=30:c.n<=1)).length}</span></button>`).join('');
+ return`<div class="adm-sec"><div class="adm-sec-head"><h2>1 · Gerador de textos</h2><span class="mu">copie, compartilhe ou envie</span></div>
+ <div class="card"><div class="grid"><div><label>Produto</label><select id="mp">${D.prods.map(x=>`<option value="${x.id}">${E(x.n)}</option>`).join('')}</select><label>Promoção / oferta</label><input id="mo" placeholder="Ex.: entrega grátis hoje"></div><div><label>Ocasião</label><select id="mc"><option>Dia a dia</option><option>Dia das Mães</option><option>Natal</option><option>Inverno</option><option>Fim de semana</option><option>Feriado</option><option>Black Friday</option><option>Aniversário da loja</option><option>Cliente sumido</option></select><label>Preço promocional (opcional)</label><input id="mv" type="number" step="0.01"></div><div><label>Cupom para divulgar (opcional)</label><input id="mcp" placeholder="Ex.: GAS10" autocomplete="off"><p class="mu">O cliente digita o cupom no pedido do site; ele chega anotado para a equipe.</p></div></div><button class="ac" onclick="gen()">Gerar textos</button></div><div id="out"></div></div>
+ <div class="adm-sec"><div class="adm-sec-head"><h2>2 · Campanha para clientes</h2><span class="mu">segmentação por comportamento</span></div>
+ <div class="card"><label>Mensagem</label><textarea id="cm" rows="3">${E(CMTXT||'Olá! Aqui é da Sávio Gás. Temos uma oferta especial para você. Peça pelo WhatsApp!')}</textarea>
+ <div class="chiprow" style="margin:10px 0" role="group" aria-label="Segmento">${segBtns}</div>
+ <p class="mu">${CSF.length} cliente(s) neste segmento. O WhatsApp abre uma conversa por vez — para enviar a muitos, copie os telefones para uma lista de transmissão.</p>
+ <div style="margin:6px 0">${CSF.map(c=>`<button class="sm s" style="margin:3px" onclick="waCm(${CL.indexOf(c)})">${E(c.name)}</button>`).join('')||'<span class="mu">Nenhum cliente neste segmento.</span>'}</div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="sm" onclick="copiarTelefones()">📋 Copiar telefones</button><button class="sm s" onclick="baixarContatos()">⬇ Baixar contatos (CSV)</button></div>
+ <hr style="border:0;border-top:1px solid var(--bd);margin:16px 0">
+ <label>Rascunhos salvos (neste aparelho)</label><div class="grid"><input id="campNome" placeholder="Nome da campanha (ex.: Semana do P13)"><button class="sm s" onclick="salvarCampanha()">Salvar mensagem atual</button></div>
+ ${CAMPS.map((c,i)=>`<div class="campitem"><span><b>${E(c.nome)}</b> <span class="mu">${fd(c.ts)}</span><br><span class="mu">${E(c.txt.slice(0,90))}…</span></span><span style="flex:none;display:flex;gap:6px"><button class="sm s" onclick="usarCampanha(${i})">Usar</button><button class="sm r" onclick="excluirCampanha(${i})">Excluir</button></span></div>`).join('')||'<p class="mu">Nenhum rascunho salvo ainda.</p>'}
+ </div></div>`}
+function gen(){const x=prod(v('mp')),o=v('mo'),oc=v('mc'),cup=(v('mcp')||'').trim().toUpperCase(),pr=R(+v('mv')||x.p),s=oc==='Dia a dia'?'':` ${oc}:`;
+ const cupTxt=cup?` Use o cupom ${cup} no pedido pelo site.`:'';
+ const cupShort=cup?` Cupom: ${cup}`:'';
+ const base=`${x.n} por ${pr}`;
+ const T=[`🔥${s} ${base}!${o?' '+o+'.':''} Peça agora pelo WhatsApp e receba rapidinho.${cupTxt} Sávio Gás: confiança na entrega.`,
+ `Olá! Aqui é da Sávio Gás 👋${s} ${x.n} por apenas *${pr}*${o?' com '+o:''} — botijão lacrado, conferido e ${INFO.prazo}.${cupTxt}
+Peça aqui pelo site ou responda esta mensagem. Pagamento na entrega: Pix, dinheiro ou cartão.`,
+ `Acabou o gás? 🛵
+A Sávio Gás leva até você!
+${x.n} — ${pr}${o?' · '+o:''}${cupShort}
+Chame no WhatsApp!`,
+ `📣 SÁVIO GÁS${s}
+${x.n} | ${pr}
+${o||'Entrega rápida e segura em Jaraguá do Sul'}
+Peça pelo link da bio. Pagamento na entrega.
+#SavioGas #GasDeCozinha #JaraguaDoSul`,
+ `🔥${s}
+${x.n} ${pr}
+${o||'Entrega em até 30 min'}
+Peça pelo site 👇${cupShort}`,
+ `Sávio Gás — ${oc}
+${base}${o?' · '+o:''}. Botijão lacrado e conferido, entrega ${INFO.prazo} em Jaraguá do Sul/SC e pagamento na entrega.${cupTxt} Peça pelo site ou WhatsApp.`];
+ $('out').innerHTML=T.map((t,i)=>`<div class="card" style="margin-top:10px"><div class="mu" style="font-weight:800;margin-bottom:6px">${['WhatsApp — direto','WhatsApp — completo','Status do WhatsApp','Post Instagram/Facebook','Stories','Post Google/empresa'][i]}</div><pre style="white-space:pre-wrap;font:inherit;margin:0 0 10px" id="t${i}">${E(t)}</pre><button class="sm s" onclick="navigator.clipboard&&navigator.clipboard.writeText($('t${i}').textContent).then(()=>toast('Copiado'))">Copiar</button> <button class="sm g" onclick="wa(D.phone,$('t${i}').textContent)">WhatsApp</button> <button class="sm s" onclick="compartilharTxt(${i})">Compartilhar</button></div>`).join('');
+ evTrack('marketing_gerar')}
 function Financeiro(){const dn=done(D.orders),inR=(l,d)=>l.filter(o=>Date.now()-o.ts<d*864e5);
  const sum=d=>{const l=inR(dn,d),pc=(D.cs||[]).filter(x=>Date.now()-x.ts<d*864e5),rp=csR(pc),r=l.reduce((s,o)=>s+o.total,0)+rp,c=l.reduce((s,o)=>s+prod(o.pid).c*o.qty,0)+pc.reduce((s,x)=>s+x.cost*x.qty,0),e=D.exp.filter(x=>Date.now()-x.ts<d*864e5).reduce((s,x)=>s+x.v,0);return{r,rp,c,e,l:r-c-e,q:l.reduce((s,o)=>s+o.qty,0)+pc.reduce((s,x)=>s+x.qty,0)}};
  const pay={};dn.forEach(o=>pay[o.pay]=(pay[o.pay]||0)+o.total);(D.cs||[]).forEach(x=>pay[x.pay]=(pay[x.pay]||0)+x.price*x.qty);
  const b=[...Array(7)].map((_,i)=>{const d=new Date(Date.now()-(6-i)*864e5);return[d.getDate()+'/'+(d.getMonth()+1),dn.filter(o=>day(o.ts)===d.toDateString()).reduce((s,o)=>s+o.total,0)+csR((D.cs||[]).filter(x=>day(x.ts)===d.toDateString()))]}),mx=Math.max(1,...b.map(x=>x[1]));
  return`<div class="wrap"><table><tr><th>Período</th><th>Faturamento</th><th>Venda no balcão</th><th>Custo</th><th>Despesas</th><th>Lucro estimado</th><th>Un.</th></tr>${[['Hoje',1],['7 dias',7],['30 dias',30],['Mês atual',new Date().getDate()]].map(([n,d])=>{const s=sum(d);return`<tr><td>${n}</td><td>${R(s.r)}</td><td>${R(s.rp)}</td><td>${R(s.c)}</td><td>${R(s.e)}</td><td><b>${R(s.l)}</b></td><td>${s.q}</td></tr>`}).join('')}</table></div>
-<p><button class="sm" onclick="csv()">⬇ Exportar faturamento (CSV)</button></p><h2 class="t">Últimos 7 dias</h2><div class="card"><div class="bar" style="margin-bottom:24px">${b.map(([l,x])=>`<div style="height:${x/mx*100}%" title="${R(x)}"><span>${l}</span></div>`).join('')}</div></div>
+<p style="display:flex;gap:8px;flex-wrap:wrap"><button class="sm" onclick="csv()">⬇ Exportar faturamento (CSV)</button><button class="sm s" onclick="csvPedidos()">⬇ Exportar TODOS os pedidos (completo)</button><button class="sm s" onclick="backupJSON()">💾 Backup completo (JSON)</button></p>${AUDH()}<h2 class="t">Últimos 7 dias</h2><div class="card"><div class="bar" style="margin-bottom:24px">${b.map(([l,x])=>`<div style="height:${x/mx*100}%" title="${R(x)}"><span>${l}</span></div>`).join('')}</div></div>
 <h2 class="t">Formas de pagamento</h2><div class="card">${Object.entries(pay).map(([k,x])=>`${k}: <b>${R(x)}</b>`).join('<br>')||'<span class="mu">Sem vendas.</span>'}</div>${EXPH()}<p class="mu">Faturamento = entregas concluídas + venda no balcão. Lucro = faturamento − custo dos produtos − despesas.</p>`}
 const SKG=[['Entrada',[['in','Compra — com troca de vazio'],['in_new','Compra — sem troca'],['emp_in','Vazios recebidos'],['ret','Devolução de cliente']]],['Saída',[['emp_out','Vazios ao fornecedor']]],['Ajuste',[['loss','Perda / vazamento / quebra']]]];
 async function movS(){const r=await sb.rpc('stock_move',{p_pid:v('sp'),p_kind:v('st'),p_qty:Math.floor(+v('sq')),p_note:cl(v('sn'))||null});if(r.error){toast(r.error.message);return}await loadAll();render()}
@@ -332,9 +555,10 @@ function Estoque(){const S=p=>D.stock[p.id]||{f:0,e:0},mv2=[...D.moves].reverse(
 <details class="card" style="margin-top:12px"><summary><b>Contagem de inventário</b> <span class="mu">(corrige o estoque para o que você contou)</span></summary><div class="wrap"><table><tr><th>Produto</th><th>Cheios</th><th>Vazios</th></tr>${D.prods.map(p=>`<tr><td>${p.n}</td><td><input id="cf_${p.id}" type="number" min="0" value="${Math.max(0,S(p).f)}" style="margin:0"></td><td><input id="ce_${p.id}" type="number" min="0" value="${Math.max(0,S(p).e)}" style="margin:0"></td></tr>`).join('')}</table></div><label>Observação</label><input id="cn2" placeholder="Ex.: contagem de sexta"><button onclick="ask('Ajustar o estoque para a contagem informada?',()=>setS())">Aplicar contagem</button></details>
 <h2 class="t">Histórico</h2><div class="card" style="margin-bottom:10px"><label>Filtrar por produto</label><select onchange="SF=this.value;render()"><option value="">Todos</option>${D.prods.map(p=>`<option value="${p.id}" ${SF===p.id?'selected':''}>${p.n}</option>`).join('')}</select></div><div class="wrap"><table>${mv2.map(m=>`<tr><td>${fd(m.ts)}</td><td>${prod(m.pid).n}</td><td>${m.f>0?'+':''}${m.f} cheios / ${m.e>0?'+':''}${m.e} vazios</td><td>${E(m.why)}${m.by?'<br><span class="mu">'+E(m.by)+'</span>':''}</td></tr>`).join('')||'<tr><td class="mu">Sem movimentações.</td></tr>'}</table></div>`}
 const EC=['Compra de gás','Combustível','Salários','Manutenção','Outros'];
+function AUDH(){const l=[...(D.audit||[])].reverse().slice(0,8);if(!l.length)return'';return`<h2 class="t">Atividade recente (quem mexeu no painel)</h2><div class="card"><table>${l.map(x=>`<tr><td>${fd(x.ts)}</td><td><b>${E(x.acao)}</b>${x.det?'<br><span class="mu">'+E(x.det)+'</span>':''}</td><td class="mu">${E(x.by||'')}</td></tr>`).join('')}</table></div>`}
 function EXPH(){const m={};D.exp.forEach(x=>{const k=x.c||'Outros';m[k]=(m[k]||0)+x.v});
  return`<h2 class="t">Despesas</h2><div class="card"><div class="grid"><div><label>Descrição</label><input id="ed"></div><div><label>Categoria</label><select id="ec">${EC.map(c=>`<option>${c}</option>`).join('')}</select></div><div><label>Valor</label><input id="ev" type="number" step="0.01"></div></div><button onclick="addE()">Registrar despesa</button>${Object.keys(m).length?'<p class="mu">Por categoria: '+Object.entries(m).map(([k,x])=>E(k)+' '+R(x)).join(' · ')+'</p>':''}<table>${[...D.exp].reverse().slice(0,15).map(x=>`<tr><td>${fd(x.ts)}</td><td>${E(x.d)}<br><span class="mu">${E(x.c||'Outros')}</span></td><td>${R(x.v)}</td><td><button class="sm s" onclick="delE(${x.ts})">Excluir</button></td></tr>`).join('')}</table></div>`}
-function addE(){if(!cl(v('ed'))||!(+v('ev')>0)){toast('Informe descrição e valor');return}D.exp.push({ts:Date.now(),d:cl(v('ed')),c:v('ec'),v:+v('ev')});save();render()}
+function addE(){if(!cl(v('ed'))||!(+v('ev')>0)){toast('Informe descrição e valor');return}D.exp.push({ts:Date.now(),d:cl(v('ed')),c:v('ec'),v:+v('ev')});audit('Despesa registrada',cl(v('ed')));save();render()}
 async function delE(ts){ask('Excluir esta despesa?',()=>{D.exp=D.exp.filter(x=>x.ts!==ts);save();render()})}
 const PI=[['p05','Gás P05'],['p08','Gás P08'],['p08c','Gás P08 completo'],['p13','Gás P13'],['p13c','Gás P13 completo'],['p20','Gás P20'],['p20c','Gás P20 completo'],['p45','Gás P45'],['valal','Válvula Aliança'],['valimar','Válvula Imar Gás'],['mang','Mangueira de gás'],['brac','Braçadeira'],['a10','Água 10 L'],['a20','Água 20 L'],['ou','Outros']],PAYP=['Dinheiro','Pix','Cartão'];
 const piName=id=>(PI.find(x=>x[0]===id)||[0,id])[1],piPrice=id=>D.prods.find(x=>x.id===id)?prod(id).p:(((D.pt||{})[id])||{}).p||0,piCost=id=>D.prods.find(x=>x.id===id)?prod(id).c:(((D.pt||{})[id])||{}).c||0;
@@ -351,11 +575,16 @@ function Portaria(){const dt=new Date(PD+'T12:00:00'),sel=day(dt),L=(D.cs||[]).f
 <h2 class="t">Lançamentos</h2><div class="wrap"><table>${L.map(x=>`<tr><td>${fd(x.ts)}</td><td>${x.qty}x ${piName(x.pid)}${x.note?'<br><span class="mu">'+E(x.note)+'</span>':''}</td><td>${R(x.price*x.qty)}<br><span class="mu">${x.pay}</span></td><td><button class="sm s" onclick="delP(${x.id})">Excluir</button></td></tr>`).join('')||'<tr><td class="mu">Nenhuma venda lançada neste dia.</td></tr>'}</table></div>
 <details class="card" style="margin-top:12px"><summary><b>Preços e custos da venda no balcão</b> <span class="mu">(água e outros)</span></summary><div class="wrap"><table><tr><th>Item</th><th>Preço</th><th>Custo</th></tr>${['a10','a20','ou'].map(id=>`<tr><td>${piName(id)}</td><td><input id="ptp_${id}" type="number" step="0.01" value="${piPrice(id)}" style="margin:0"></td><td><input id="ptc_${id}" type="number" step="0.01" value="${piCost(id)}" style="margin:0"></td></tr>`).join('')}</table></div><button onclick="savePt()">Salvar</button></details>`}
 function Config(){const inf=k=>(D.info&&D.info[k])||INFO_DEF[k];
- return`<div class="card"><h3 style="margin-top:0">WhatsApp e preços de venda</h3><p class="mu">Estes valores aparecem para o cliente no site/portaria.</p><label for="cw">WhatsApp da empresa (com DDI)</label><input id="cw" value="${E(D.phone)}">${D.prods.map(p=>`<label for="pp_${p.id}">${E(p.n)} — preço de venda</label><input id="pp_${p.id}" type="number" value="${p.p}">`).join('')}</div>
-<div class="card" style="margin-top:12px"><h3 style="margin-top:0">Dados que aparecem na loja</h3><p class="mu">Mude aqui quando o horário, a área de entrega ou o prazo mudarem. Não precisa editar o código.</p><label for="iw_horario">Horário de atendimento</label><input id="iw_horario" value="${E(inf('horario'))}"><label for="iw_plantao">Plantão de entrega</label><input id="iw_plantao" value="${E(inf('plantao'))}"><label for="iw_bairros">Área de entrega (bairros)</label><input id="iw_bairros" value="${E(inf('bairros'))}"><label for="iw_prazo">Prazo de entrega</label><input id="iw_prazo" value="${E(inf('prazo'))}"><label for="iw_cancel">Cancelamento</label><input id="iw_cancel" value="${E(inf('cancel'))}"><button onclick="cfgInfo()">Salvar dados da loja</button></div>
-<div class="card" style="margin-top:12px"><h3 style="margin-top:0">🔒 Custos (privado)</h3><p class="mu">Só o painel vê. Usado no lucro do Financeiro.</p>${D.prods.map(p=>`<label for="pc_${p.id}">${E(p.n)} — custo</label><input id="pc_${p.id}" type="number" value="${p.c}">`).join('')}<button onclick="cfg()">Salvar custos</button></div>`}
-function cfgInfo(){D.info=D.info||{};['horario','plantao','bairros','prazo','cancel'].forEach(k=>{const x=v('iw_'+k);if(x)D.info[k]=x;else delete D.info[k]});save();toast('Dados da loja salvos');render()}
-function cfg(){D.phone=v('cw');D.prods.forEach(p=>{const a=+v('pp_'+p.id)||0,b=+v('pc_'+p.id)||0;if(a>0)p.p=a;if(b>0)p.c=b});save();toast('Salvo');render()}
+ const F=(k,lab,help)=>`<div class="cfg-f"><label for="iw_${k}">${lab}</label><input id="iw_${k}" value="${E(inf(k))}">${help?`<p class="mu">${help}</p>`:''}</div>`;
+ return`<div class="adm-sec"><div class="adm-sec-head"><h2>1 · Loja e WhatsApp</h2><span class="mu">o que o cliente vê no site</span></div>
+ <div class="card"><div class="cfg-f"><label for="cw">WhatsApp da empresa (com DDI)</label><input id="cw" value="${E(D.phone)}"><p class="mu">É para este número que o pedido do site é enviado.</p></div>
+ <div class="cfg-grid">${F('horario','Horário de atendimento')}${F('plantao','Plantão de entrega')}${F('prazo','Prazo de entrega')}${F('cancel','Cancelamento')}${F('bairros','Área de entrega (texto exibido)','O bloqueio automático no formulário vale para Jaraguá do Sul/SC (pelo CEP). Este texto é só o aviso exibido na loja.')}${F('atend','E-mails de atendentes (separados por vírgula)','Atendente vê só Pedidos, Clientes e Estoque — sem Financeiro e sem custos. Precisa ter conta criada no Supabase. Vazio = só administradores.')}${F('ga','Google Analytics 4 — ID (G-XXXXXX, opcional)','Se preenchido, mede visitas e pedidos confirmados. Deixe vazio para não medir.')}${F('glink','Link de avaliação no Google (opcional)','Cole o link “Avaliar” da ficha da empresa; aparece na tela de rastreio do pedido.')}<button class="s sm" onclick="ligarAlerta()">${ALERTA?'🔔 Alerta sonoro de novo pedido: LIGADO (clique p/ desligar)':'🔕 Alerta sonoro de novo pedido: desligado (clique p/ ligar)'}</button></div>
+ <button class="ac" onclick="cfgInfo()">Salvar dados da loja</button></div></div>
+ <div class="adm-sec"><div class="adm-sec-head"><h2>2 · Preços de venda e custos</h2><span class="mu">preço aparece na loja · custo é privado (lucro)</span></div>
+ <div class="card"><div class="wrap cfg-tablewrap"><table><thead><tr><th>Produto</th><th>Preço de venda (R$)</th><th>Custo (R$, privado)</th></tr></thead><tbody>${D.prods.map(p=>`<tr><td><b>${E(p.n)}</b></td><td><input id="pp_${p.id}" type="number" step="0.01" value="${p.p}"></td><td><input id="pc_${p.id}" type="number" step="0.01" value="${p.c||0}"></td></tr>`).join('')}</tbody></table></div>
+ <p class="mu">🔒 A coluna de custo só aparece aqui no painel e alimenta o lucro do Financeiro.</p><button class="ac" onclick="cfg()">Salvar preços e custos</button></div></div>`}
+function cfgInfo(){D.info=D.info||{};['horario','plantao','bairros','prazo','cancel','atend','ga','glink'].forEach(k=>{const x=v('iw_'+k);if(x)D.info[k]=x;else delete D.info[k]});audit('Dados da loja alterados','');save();if(D.info.ga)loadGA();toast('Dados da loja salvos');render()}
+function cfg(){audit('Preços/custos alterados','');D.phone=v('cw');D.prods.forEach(p=>{const a=+v('pp_'+p.id)||0,b=+v('pc_'+p.id)||0;if(a>0)p.p=a;if(b>0)p.c=b});save();toast('Salvo');render()}
 /* ENTREGADOR */
 function entreg(){if(!ME)return loginForm('Área do entregador','Entre para ver suas entregas.');
  if(!MYC)return`<div class="card login">Esta conta não está cadastrada como entregador.<br><br>${STAFF?'<a class="btn" href="#admin">Ir para o painel</a> ':''}<button class="sm s" onclick="out()">Sair</button></div>`;
