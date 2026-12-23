@@ -141,3 +141,7 @@ Para quem não sabe o CEP: no formulário, a pessoa digita **rua e número** e t
 2. Se não encontrar em Jaraguá, faz uma busca ampla: achando a rua em **outra cidade**, bloqueia mostrando a cidade detectada (“Detectamos Blumenau/SC…”).
 3. Se a busca falhar (sem internet, por exemplo), usa uma **lista de bairros bem característicos** de Jaraguá do Sul (Ilha da Figueira, Czerniewicz, Vila Baependi, etc.) — se o bairro escrito for um deles, libera completando a cidade no endereço.
 A identificação também roda automaticamente na confirmação quando o CEP está vazio ou incompleto. O endereço identificado já vai com “Jaraguá do Sul/SC”, então passa também na trava do servidor, se ela estiver ativa.
+
+## Mudança (v9) — restrição de Jaraguá removida
+O site passou a **aceitar pedidos de qualquer cidade**: CEP de outra cidade não bloqueia mais (o endereço continua sendo completado com rua/bairro/cidade/UF), a identificação pela rua aceita a cidade encontrada e o aviso verde mostra a cidade detectada. Ficou um **interruptor no painel** (*Preços e ajustes → “Aceitar pedidos de qualquer cidade?”*): se você mudar para “somente Jaraguá do Sul/SC” e salvar, a trava antiga volta a valer no formulário.
+**Importante:** se você aplicou antes o script de trava no banco (`supabase-seguranca.sql` das versões v4–v8), rode **uma vez** o script desta versão (o arquivo foi substituído por comandos `DROP … IF EXISTS` que removem a trava do servidor) no SQL Editor do Supabase — senão o banco continua recusando pedidos de fora.
