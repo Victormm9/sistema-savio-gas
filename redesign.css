@@ -177,3 +177,20 @@ header{padding:10px 18px}
 .tstep.done .tdot{background:var(--pr2);border-color:var(--pr2);color:#fff}
 .tstep.now .tdot{background:#16a34a;border-color:#16a34a;color:#fff;box-shadow:0 0 0 4px #16a34a33}
 .campitem{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin:10px 0;background:var(--card)}
+
+
+/* ===== Auditoria v10: hero, alvos de toque, selo na foto, rodape ===== */
+.sec-h2{display:flex;align-items:center;font-size:22px;margin:0 0 2px}
+.sec-h3{margin:6px 0 10px;font-size:20px}
+.phototag{position:absolute;left:10px;bottom:10px;background:#15803d;color:#fff;font-size:11px;font-weight:800;padding:4px 10px;border-radius:99px;letter-spacing:.02em;box-shadow:0 4px 10px #0003}
+.pc .art{position:relative}
+.ft-h{margin:0 0 6px;font-size:16px;color:#fff}
+.quick-more a{white-space:nowrap}
+/* alvos de toque minimos (desktop/tablet) */
+button.step,.btn.sm,button.sm,.btn.ghost{min-height:40px}
+button.step{min-width:40px}
+header .btn.sm{min-height:40px}
+/* hero desktop: coluna central um pouco mais larga */
+@media(min-width:1081px){.hero3{grid-template-columns:.8fr 1.15fr 1fr}}
+/* mobile: titulo (H1) antes do painel de pedir rapido */
+@media(max-width:820px){.hero3 .hero-main{order:2}.hero3 .quick{order:3}}
